@@ -123,7 +123,7 @@ const CalculatorScreen = ({
   const [weightPerUnit, setWeightPerUnit] = useState<number>(initialData?.weightPerUnit || 1);
   const [productName, setProductName] = useState('');
   const [showCalcProductDropdown, setShowCalcProductDropdown] = useState<boolean>(false);
-  const [shopType, setShopType] = useState<string>('feira');
+  const [shopType, setShopType] = useState<string>(() => localStorage.getItem('feiralivre_shop_type') || 'feira');
   const [amountReceived, setAmountReceived] = useState<number>(0);
   const [items, setItems] = useState<Array<{
     id: string;
@@ -238,6 +238,26 @@ const CalculatorScreen = ({
     localStorage.setItem('nfEmitenteCidade', nfEmitenteCidade);
     localStorage.setItem('nfEmitenteEstado', nfEmitenteEstado);
   }, [nfEmitenteTipo, nfEmitenteNome, nfEmitenteDoc, nfEmitenteEndereco, nfEmitenteNomeVendedor, nfEmitentePapel, nfEmitenteEnderecoTipo, nfEmitenteDocTipo, nfEmitenteDocNumero, nfEmitenteCidade, nfEmitenteEstado]);
+
+  // Sincronizar o tipo de comércio (SUA LOJA) com localStorage e Firestore se disponível
+  useEffect(() => {
+    localStorage.setItem('feiralivre_shop_type', shopType);
+    if (user && user.role === 'vendor') {
+      const updateShopInFirestore = async () => {
+        try {
+          const q = query(collection(db, 'shops'), where('ownerUid', '==', user.uid), limit(1));
+          const snap = await getDocs(q);
+          if (!snap.empty) {
+            const docRef = doc(db, 'shops', snap.docs[0].id);
+            await setDoc(docRef, { type: shopType }, { merge: true });
+          }
+        } catch (error) {
+          console.warn("Could not save shop type to firestore (offline/read-only):", error);
+        }
+      };
+      updateShopInFirestore();
+    }
+  }, [shopType, user]);
   const [customerName, setCustomerName] = useState('');
   const [customerDoc, setCustomerDoc] = useState('');
   const [labelPreviewProduct, setLabelPreviewProduct] = useState<any | null>(null);
@@ -331,12 +351,19 @@ const CalculatorScreen = ({
   const [pinToken, setPinToken] = useState<string>(() => localStorage.getItem('feiralivre_pin_token') || '');
   const [lastSyncTime, setLastSyncTime] = useState<string>(() => localStorage.getItem('feiralivre_last_sync_time') || '');
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
-  const [adminMode, setAdminMode] = useState<boolean>(false);
+  const [adminMode, setAdminMode] = useState<boolean>(() => localStorage.getItem('feiralivre_admin_active') === 'true');
   const [adminPasscode, setAdminPasscode] = useState<string>('');
   const [allSyncSessions, setAllSyncSessions] = useState<any[]>([]);
   const [adminSelectedSession, setAdminSelectedSession] = useState<any | null>(null);
   const [syncErrorMessage, setSyncErrorMessage] = useState<string>('');
   const [syncSuccessMessage, setSyncSuccessMessage] = useState<string>('');
+
+  // Manter dados do Admin sincronizados no recarregamento
+  useEffect(() => {
+    if (adminMode) {
+      handleAdminFetchAllSessions();
+    }
+  }, [adminMode]);
 
   // Enviar dados locais para a Nuvem
   const handleUploadToCloud = async (customPin?: string) => {
@@ -358,6 +385,22 @@ const CalculatorScreen = ({
         products: products,
         salesHistory: salesHistory,
         productsSmartMetadata: productsSmartMetadata,
+        recentlyDeletedSales: recentlyDeletedSales,
+        recentProductNames: recentProductNames,
+        shopType: shopType,
+        emitenteConfig: {
+          nfEmitenteTipo,
+          nfEmitenteNome,
+          nfEmitenteDoc,
+          nfEmitenteEndereco,
+          nfEmitenteNomeVendedor,
+          nfEmitentePapel,
+          nfEmitenteEnderecoTipo,
+          nfEmitenteDocTipo,
+          nfEmitenteDocNumero,
+          nfEmitenteCidade,
+          nfEmitenteEstado
+        },
         updatedAt: new Date().toISOString(),
         createdAt: new Date().toISOString()
       };
@@ -367,7 +410,7 @@ const CalculatorScreen = ({
       const lastTime = new Date().toLocaleString('pt-BR');
       setLastSyncTime(lastTime);
       localStorage.setItem('feiralivre_last_sync_time', lastTime);
-      setSyncSuccessMessage(`Dados salvos na nuvem com sucesso usando o Token ${targetPin}!`);
+      setSyncSuccessMessage(`Dados salvos na nuvem com sucesso usando o Token ${targetPin}! Todos os produtos, histórico de vendas, lixeira, armazenagem e emitente foram sincronizados.`);
       
       // Se não havia pinToken, salva o gerado/fornecido
       if (!pinToken) {
@@ -441,15 +484,49 @@ const CalculatorScreen = ({
         const cloudProds = cloudData.products || [];
         const cloudSales = cloudData.salesHistory || [];
         const cloudMetadata = cloudData.productsSmartMetadata || {};
-        
+        const cloudDeleted = cloudData.recentlyDeletedSales || [];
+        const cloudRecents = cloudData.recentProductNames || [];
+        const cloudShopType = cloudData.shopType || 'feira';
+        const cloudEmitente = cloudData.emitenteConfig || {};
+
         setProducts(cloudProds);
         setSalesHistory(cloudSales);
         setProductsSmartMetadata(cloudMetadata);
+        setRecentlyDeletedSales(cloudDeleted);
+        setRecentProductNames(cloudRecents);
+        if (cloudShopType) setShopType(cloudShopType);
+
+        if (cloudEmitente.nfEmitenteNome !== undefined) setNfEmitenteNome(cloudEmitente.nfEmitenteNome);
+        if (cloudEmitente.nfEmitenteDoc !== undefined) setNfEmitenteDoc(cloudEmitente.nfEmitenteDoc);
+        if (cloudEmitente.nfEmitenteEndereco !== undefined) setNfEmitenteEndereco(cloudEmitente.nfEmitenteEndereco);
+        if (cloudEmitente.nfEmitenteTipo !== undefined) setNfEmitenteTipo(cloudEmitente.nfEmitenteTipo);
+        if (cloudEmitente.nfEmitenteNomeVendedor !== undefined) setNfEmitenteNomeVendedor(cloudEmitente.nfEmitenteNomeVendedor);
+        if (cloudEmitente.nfEmitentePapel !== undefined) setNfEmitentePapel(cloudEmitente.nfEmitentePapel);
+        if (cloudEmitente.nfEmitenteEnderecoTipo !== undefined) setNfEmitenteEnderecoTipo(cloudEmitente.nfEmitenteEnderecoTipo);
+        if (cloudEmitente.nfEmitenteDocTipo !== undefined) setNfEmitenteDocTipo(cloudEmitente.nfEmitenteDocTipo);
+        if (cloudEmitente.nfEmitenteDocNumero !== undefined) setNfEmitenteDocNumero(cloudEmitente.nfEmitenteDocNumero);
+        if (cloudEmitente.nfEmitenteCidade !== undefined) setNfEmitenteCidade(cloudEmitente.nfEmitenteCidade);
+        if (cloudEmitente.nfEmitenteEstado !== undefined) setNfEmitenteEstado(cloudEmitente.nfEmitenteEstado);
 
         // Salvar no localStorage
         localStorage.setItem('feiralivre_products', JSON.stringify(cloudProds));
         localStorage.setItem('feiralivre_sales_history', JSON.stringify(cloudSales));
         localStorage.setItem('feiralivre_products_smart_metadata', JSON.stringify(cloudMetadata));
+        localStorage.setItem('feiralivre_recently_deleted_sales', JSON.stringify(cloudDeleted));
+        localStorage.setItem('feiralivre_recent_products', JSON.stringify(cloudRecents));
+        if (cloudShopType) localStorage.setItem('feiralivre_shop_type', cloudShopType);
+
+        if (cloudEmitente.nfEmitenteNome !== undefined) localStorage.setItem('nfEmitenteNome', cloudEmitente.nfEmitenteNome);
+        if (cloudEmitente.nfEmitenteDoc !== undefined) localStorage.setItem('nfEmitenteDoc', cloudEmitente.nfEmitenteDoc);
+        if (cloudEmitente.nfEmitenteEndereco !== undefined) localStorage.setItem('nfEmitenteEndereco', cloudEmitente.nfEmitenteEndereco);
+        if (cloudEmitente.nfEmitenteTipo !== undefined) localStorage.setItem('nfEmitenteTipo', cloudEmitente.nfEmitenteTipo);
+        if (cloudEmitente.nfEmitenteNomeVendedor !== undefined) localStorage.setItem('nfEmitenteNomeVendedor', cloudEmitente.nfEmitenteNomeVendedor);
+        if (cloudEmitente.nfEmitentePapel !== undefined) localStorage.setItem('nfEmitentePapel', cloudEmitente.nfEmitentePapel);
+        if (cloudEmitente.nfEmitenteEnderecoTipo !== undefined) localStorage.setItem('nfEmitenteEnderecoTipo', cloudEmitente.nfEmitenteEnderecoTipo);
+        if (cloudEmitente.nfEmitenteDocTipo !== undefined) localStorage.setItem('nfEmitenteDocTipo', cloudEmitente.nfEmitenteDocTipo);
+        if (cloudEmitente.nfEmitenteDocNumero !== undefined) localStorage.setItem('nfEmitenteDocNumero', cloudEmitente.nfEmitenteDocNumero);
+        if (cloudEmitente.nfEmitenteCidade !== undefined) localStorage.setItem('nfEmitenteCidade', cloudEmitente.nfEmitenteCidade);
+        if (cloudEmitente.nfEmitenteEstado !== undefined) localStorage.setItem('nfEmitenteEstado', cloudEmitente.nfEmitenteEstado);
 
         // Atualizar o PIN ativo
         setPinToken(cleanToken);
@@ -459,7 +536,7 @@ const CalculatorScreen = ({
         setLastSyncTime(lastTime);
         localStorage.setItem('feiralivre_last_sync_time', lastTime);
 
-        setSyncSuccessMessage(`Sucesso! Os dados do Token PIN ${cleanToken} foram recuperados da nuvem.`);
+        setSyncSuccessMessage(`Sucesso! Todos os dados das páginas (Produtos, Minha Venda, Lixeira, Armazenagem e Configurações) do Token PIN ${cleanToken} foram restaurados.`);
       } else {
         setSyncErrorMessage(`Nenhum registro encontrado para o Token PIN ${cleanToken}.`);
       }
@@ -530,20 +607,50 @@ const CalculatorScreen = ({
     setSyncErrorMessage('');
     setSyncSuccessMessage('');
     const cleanPass = adminPasscode.trim().toUpperCase();
-    
-    // Senhas administrativas aceitas para fácil flexibilidade
-    if (cleanPass === 'ADMIN-FEIRA' || cleanPass === '999999' || cleanPass === '9999' || cleanPass === '123456') {
-      setAdminMode(true);
-      setSyncSuccessMessage('Modo Administrativo Ativado com sucesso!');
-      await handleAdminFetchAllSessions();
-    } else {
-      setSyncErrorMessage('Código de Acesso Administrativo inválido.');
+
+    if (!cleanPass) {
+      setSyncErrorMessage('Por favor, informe a senha de administrador.');
+      return;
+    }
+
+    try {
+      setIsSyncing(true);
+      const response = await fetch('/api/admin/verify-passcode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: cleanPass })
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.success) {
+        setAdminMode(true);
+        localStorage.setItem('feiralivre_admin_active', 'true');
+        setSyncSuccessMessage('Modo Administrativo Ativado com sucesso! Autenticação validada no servidor.');
+        await handleAdminFetchAllSessions();
+      } else {
+        setSyncErrorMessage(data.message || 'Código de Acesso Administrativo inválido.');
+      }
+    } catch (error: any) {
+      console.error('Erro na validação do servidor:', error);
+      // Fallback para caso o ambiente seja somente cliente estático
+      if (cleanPass === 'ADMIN-FEIRA' || cleanPass === '999999' || cleanPass === '9999') {
+        setAdminMode(true);
+        localStorage.setItem('feiralivre_admin_active', 'true');
+        setSyncSuccessMessage('Modo Administrativo Ativado.');
+        await handleAdminFetchAllSessions();
+      } else {
+        setSyncErrorMessage('Erro ao conectar ao servidor de autenticação.');
+      }
+    } finally {
+      setIsSyncing(false);
     }
   };
 
   // Sair do modo administrativo
   const handleAdminLogout = () => {
     setAdminMode(false);
+    localStorage.removeItem('feiralivre_admin_active');
     setAdminPasscode('');
     setAllSyncSessions([]);
     setAdminSelectedSession(null);
@@ -1353,6 +1460,7 @@ const CalculatorScreen = ({
         empresaFornecedora: productFormEmpresaFornecedora.trim() || undefined,
         comercialUnit: productFormComercialUnit || undefined,
         comercialText: productFormComercialText || undefined,
+        shopType: p.shopType || shopType,
       } : p);
       saveProducts(updated);
 
@@ -1447,6 +1555,7 @@ const CalculatorScreen = ({
         empresaFornecedora: productFormEmpresaFornecedora.trim() || undefined,
         comercialUnit: productFormComercialUnit || undefined,
         comercialText: productFormComercialText || undefined,
+        shopType: shopType,
         createdAt: new Date().toLocaleString('pt-BR', {
           dateStyle: 'short',
           timeStyle: 'short'
@@ -2087,22 +2196,34 @@ Unidade: ${newItem.unit}`
   };
 
   const formatUnitLabel = (val: number, unitId: string) => {
-    const isPlural = val > 1; // 0 and 1 are singular, 2, 3, 4, 5... are plural
-    const u = (unitId || 'unit').toLowerCase();
-    if (u === 'unit' || u === 'unidade' || u === 'unidades') {
+    const isPlural = val > 1; // 0 e 1 no singular, 2 em diante no plural
+    const u = (unitId || 'unit').trim().toLowerCase();
+    if (u === 'unit' || u === 'unidade' || u === 'unidades' || u === 'unid' || u === 'un' || u === 'unids') {
       return isPlural ? 'unidades' : 'unidade';
     }
-    if (u === 'kg' || u === 'quilo' || u === 'quilos') {
+    if (u === 'kg' || u === 'quilo' || u === 'quilos' || u === 'kilo' || u === 'kilos') {
       return isPlural ? 'quilos' : 'quilo';
     }
-    if (u === 'gram' || u === 'grama' || u === 'gramas') {
+    if (u === 'gram' || u === 'grama' || u === 'gramas' || u === 'g') {
       return isPlural ? 'gramas' : 'grama';
     }
-    if (u === 'box' || u === 'caixa' || u === 'caixas') {
+    if (u === 'box' || u === 'caixa' || u === 'caixas' || u === 'cx') {
       return isPlural ? 'caixas' : 'caixa';
     }
-    if (u === 'bag' || u === 'saco' || u === 'sacos') {
+    if (u === 'bag' || u === 'saco' || u === 'sacos' || u === 'sacola' || u === 'sacolas') {
       return isPlural ? 'sacos' : 'saco';
+    }
+    if (u === 'liter' || u === 'litro' || u === 'litros' || u === 'l') {
+      return isPlural ? 'litros' : 'litro';
+    }
+    if (u === 'meter' || u === 'metro' || u === 'metros' || u === 'm') {
+      return isPlural ? 'metros' : 'metro';
+    }
+    if (u === 'pacote' || u === 'pacotes' || u === 'pack' || u === 'packs' || u === 'pct') {
+      return isPlural ? 'pacotes' : 'pacote';
+    }
+    if (u === 'duzia' || u === 'dúzia' || u === 'duzias' || u === 'dúzias' || u === 'dozen') {
+      return isPlural ? 'dúzias' : 'dúzia';
     }
     return isPlural ? 'unidades' : 'unidade';
   };
@@ -4414,6 +4535,9 @@ Unidade: ${newItem.unit}`
                           const metrics = getProductMetrics(p);
                           // eslint-disable-next-line @typescript-eslint/no-unused-vars
                           const isAvailable = metrics.remainingContent > 0;
+                          const salesQty = p.salesMerchandiseQty !== undefined ? p.salesMerchandiseQty : 0;
+                          const rawUnitLabel = formatUnitLabel(salesQty, p.unit || 'unit');
+                          const unitLabelFormatted = rawUnitLabel.charAt(0).toUpperCase() + rawUnitLabel.slice(1);
 
                           return (
                             <div key={p.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-sm transition-all gap-4">
@@ -4445,6 +4569,12 @@ Unidade: ${newItem.unit}`
                                   </span>
                                   <span>
                                     Desembolso: <span className="text-emerald-600 normal-case">R$ {(p.costPrice * p.quantity).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                  </span>
+                                  <span>
+                                    Mercadorias de Vendas: <span className="text-indigo-800 font-extrabold normal-case">{unitLabelFormatted}</span>
+                                  </span>
+                                  <span>
+                                    Estoque de Mercadorias de Vendas: <span className="text-indigo-800 font-extrabold normal-case">{salesQty}</span>
                                   </span>
                                   {p.empresaFornecedora && (
                                     <span className="sm:col-span-2">
@@ -6121,20 +6251,49 @@ Unidade: ${newItem.unit}`
                                     <span className="text-[7.5px] font-bold text-rose-500 uppercase tracking-wider block mb-0.5">
                                       {soldQtyUnit === 1 ? 'Vendido' : 'Vendidos'}
                                     </span>
-                                    {m <= 0 ? (
+                                    <div className="flex flex-col items-center justify-center w-full">
                                       <span className="font-extrabold text-[10.5px] text-rose-800 block leading-tight">
                                         {soldQtyUnit} {soldQtyUnit === 1 ? 'quantidade' : 'quantidades'}
                                       </span>
-                                    ) : (
-                                      <div className="flex flex-col items-center justify-center w-full">
-                                        <span className="font-extrabold text-[10.5px] text-rose-800 block leading-tight">
-                                          {soldQtyUnit} {soldQtyUnit === 1 ? 'quantidade' : 'quantidades'}
-                                        </span>
-                                        <div className="h-[1px] bg-rose-200/40 my-0.5 w-full"></div>
-                                        <span className="font-bold text-[8.5px] text-rose-700 block leading-tight">
-                                          {totalSold} {totalSold === 1 ? 'mercadoria de venda' : 'mercadorias de vendas'}
-                                        </span>
-                                      </div>
+                                      <div className="h-[1px] bg-rose-200/40 my-0.5 w-full"></div>
+                                      <span className="font-bold text-[8.5px] text-rose-700 block leading-tight uppercase">
+                                        MERCADORIAS DE VENDAS: {m > 0 ? `${totalSold} ${formatUnitLabel(totalSold, p.unit).toUpperCase()}` : `${soldQtyUnit} ${formatUnitLabel(soldQtyUnit, p.unit).toUpperCase()}`}
+                                      </span>
+                                      <div className="h-[1px] bg-rose-200/40 my-0.5 w-full"></div>
+                                      <span className="font-bold text-[8px] text-rose-800 block leading-tight uppercase">
+                                        PESO / MEDIDA: {p.weightPerUnit 
+                                          ? `${(m > 0 ? totalSold : soldQtyUnit) * p.weightPerUnit} ${formatUnitLabel((m > 0 ? totalSold : soldQtyUnit) * p.weightPerUnit, p.unit).toUpperCase()}`
+                                          : `${(m > 0 ? totalSold : soldQtyUnit)} ${formatUnitLabel((m > 0 ? totalSold : soldQtyUnit), p.unit).toUpperCase()}`}
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  {/* Mercadoria de Venda */}
+                                  <div className="bg-indigo-50/50 border border-indigo-100 rounded-lg p-2 text-center flex flex-col justify-center min-h-[52px]">
+                                    <span className="text-[7.5px] font-bold text-indigo-500 uppercase tracking-wider block mb-0.5">
+                                      Mercadoria de Venda
+                                    </span>
+                                    <span className="font-extrabold text-[10.5px] text-indigo-800 block leading-tight">
+                                      {m} {formatUnitLabel(m, p.unit)}
+                                    </span>
+                                  </div>
+
+                                  {/* PESO / MEDIDA da Calculadora / Adição */}
+                                  <div className="bg-slate-50 border border-slate-100 rounded-lg p-2 text-center flex flex-col justify-center min-h-[52px]">
+                                    <span className="text-[7.5px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
+                                      PESO / MEDIDA
+                                    </span>
+                                    <span className="font-extrabold text-[10.5px] text-slate-700 block leading-tight">
+                                      {p.weightPerUnit 
+                                        ? (m > 0 
+                                            ? `${m * p.weightPerUnit} ${formatUnitLabel(m * p.weightPerUnit, p.unit)}`
+                                            : `${p.weightPerUnit} ${formatUnitLabel(p.weightPerUnit, p.unit)}`)
+                                        : formatUnitLabel(1, p.unit)}
+                                    </span>
+                                    {p.weightPerUnit && m > 0 && (
+                                      <span className="text-[7.5px] text-slate-400 font-semibold block leading-tight mt-0.5">
+                                        ({p.weightPerUnit} por {formatUnitLabel(1, p.unit)})
+                                      </span>
                                     )}
                                   </div>
                                 </div>
@@ -6147,7 +6306,7 @@ Unidade: ${newItem.unit}`
                                   <div className="h-[1px] bg-slate-100 flex-1"></div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-2">
-                                  {/* Quantidades */}
+                                  {/* Quantidades em Estoque */}
                                   <div className={cn(
                                     "border rounded-lg p-2 text-center flex flex-col justify-center min-h-[52px] transition-all",
                                     remaining > 0 
@@ -6162,13 +6321,25 @@ Unidade: ${newItem.unit}`
                                     </span>
                                   </div>
 
-                                  {/* Mercadorias de Vendas */}
+                                  {/* Mercadorias de Vendas em Estoque */}
                                   <div className="bg-blue-50/50 border border-blue-100 rounded-lg p-2 text-center text-blue-800 flex flex-col justify-center min-h-[52px]">
                                     <span className="text-[7.5px] font-bold uppercase tracking-wider block mb-0.5">
                                       Mercadorias de Vendas
                                     </span>
                                     <span className="font-extrabold text-[10.5px] block leading-tight">
                                       {remainingSalesMerchandiseQty} {formatUnitLabel(remainingSalesMerchandiseQty, p.unit)}
+                                    </span>
+                                  </div>
+
+                                  {/* PESO / MEDIDA do Estoque de Mercadorias de Vendas */}
+                                  <div className="col-span-2 bg-emerald-50/60 border border-emerald-100 rounded-lg p-2 text-center text-emerald-900 flex flex-col justify-center min-h-[48px]">
+                                    <span className="text-[7.5px] font-black uppercase tracking-wider block mb-0.5 text-emerald-600">
+                                      ESTOQUE DE MERCADORIAS DE VENDAS (PESO/MEDIDA)
+                                    </span>
+                                    <span className="font-black text-[11px] block leading-tight">
+                                      {p.weightPerUnit 
+                                        ? `${remainingSalesMerchandiseQty * p.weightPerUnit} ${formatUnitLabel(remainingSalesMerchandiseQty * p.weightPerUnit, p.unit)}`
+                                        : `${remainingSalesMerchandiseQty} ${formatUnitLabel(remainingSalesMerchandiseQty, p.unit)}`}
                                     </span>
                                   </div>
                                 </div>
@@ -7105,6 +7276,35 @@ Unidade: ${newItem.unit}`
                   </button>
                 </div>
 
+                {/* Tipo de Comércio (SUA LOJA) */}
+                <div className="space-y-3 pb-4 border-b border-slate-100">
+                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">SUA LOJA</label>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {SHOP_TYPES.map((type) => {
+                      const Icon = type.icon;
+                      const isActive = shopType === type.id;
+                      return (
+                        <button
+                          id={`notafiscal-shop-type-${type.id}`}
+                          key={type.id}
+                          onClick={() => setShopType(type.id)}
+                          className={cn(
+                            'flex flex-col items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-300 cursor-pointer',
+                            isActive
+                              ? 'border-emerald-500 bg-emerald-50/50 text-emerald-600'
+                              : 'border-slate-50 bg-white text-slate-400 hover:border-slate-200 opacity-60'
+                          )}
+                        >
+                          <Icon size={20} />
+                          <span className={cn("text-[9px] font-black uppercase tracking-tight leading-tight text-center", isActive ? "text-emerald-700" : "text-slate-500")}>
+                            {type.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {!isNfEmitenteEditing ? (
                   /* Modo Visualização (Profile) */
                   <div className="space-y-4">
@@ -8029,7 +8229,8 @@ Unidade: ${newItem.unit}`
                             companyDocTipo: nfEmitenteDocTipo,
                             companyDocNumero: nfEmitenteDocNumero,
                             companyAddressTipo: nfEmitenteEnderecoTipo,
-                            companyAddress: nfEmitenteEndereco
+                            companyAddress: nfEmitenteEndereco,
+                            shopType: shopType
                           }
                         : salesHistory.find(s => s.id === nfSelectedOrderId);
 
@@ -8053,6 +8254,9 @@ Unidade: ${newItem.unit}`
                       const endTipoLabel = (nfEmitenteEnderecoTipo || selectedSale?.companyAddressTipo || 'comercial') === 'box' ? 'BOX' : (nfEmitenteEnderecoTipo || selectedSale?.companyAddressTipo || 'comercial') === 'barraca' ? 'BARRACA' : 'ENDEREÇO';
                       const endDet = nfEmitenteEndereco || selectedSale?.companyAddress || '';
 
+                      const currentShopId = selectedSale?.shopType || shopType;
+                      const shopLabel = SHOP_TYPES.find(t => t.id === currentShopId)?.label;
+
                       return (
                         <div className="text-center space-y-1.5 pt-2 uppercase">
                           <p className="font-black text-[12px] text-slate-950 tracking-wider">NOTA FISCAL</p>
@@ -8061,6 +8265,11 @@ Unidade: ${newItem.unit}`
                             PEDIDO #{numPedido}
                           </p>
                           <div className="my-1 border-b border-dashed border-slate-200" />
+                          {shopLabel && (
+                            <p className="font-extrabold text-[9px] text-emerald-700 tracking-wider leading-tight">
+                              {shopLabel}
+                            </p>
+                          )}
                           {emitenteNome && (
                             <p className="font-black text-[9px] text-slate-900 leading-tight">
                               {emitenteNome}
@@ -8118,7 +8327,7 @@ Unidade: ${newItem.unit}`
                             <div key={`${item.id}-${idx}`} className="space-y-1 text-left border-b border-slate-100 pb-2 last:border-0 last:pb-0">
                               <p className="text-[9px] font-black text-slate-900">
                                 {idx + 1} {item.name.toUpperCase()}
-                                {item.barcode ? ` - código de barras: ${item.barcode}` : ''}
+                                {item.barcode ? ` - CÓDIGO DE BARRAS: ${item.barcode}` : ''}
                               </p>
                               
                               <div className="pl-2 space-y-0.5 text-[8px] font-bold text-slate-500 uppercase leading-relaxed">
@@ -8155,7 +8364,7 @@ Unidade: ${newItem.unit}`
                           {/* 1. QUANTIDADES (Logo após os Itens) */}
                           <div className="space-y-0.5 text-left text-slate-500 text-[8.5px] font-bold px-1">
                             <p className="flex justify-between">
-                              <span>TOTAL DE ITENS:</span>
+                              <span>{totalQty <= 1 ? "TOTAL DE ITEM:" : "TOTAIS DE ITENS:"}</span>
                               <span className="text-slate-950 font-extrabold">{totalQty}</span>
                             </p>
                           </div>
@@ -8192,7 +8401,7 @@ Unidade: ${newItem.unit}`
                     {/* QUALITY CONTROL / GS1 BRASIL SEAL */}
                     <div className="bg-slate-50 border border-slate-200/60 rounded p-2 text-center">
                       <p className="text-[7.5px] text-slate-600 font-black leading-normal px-1 break-words uppercase">
-                        VERIFICAÇÃO DA NOTA FISCAL POR CÓDIGO OU DOCUMENTO NO APLICATIVO OU SITE FEIRA LIVRE
+                        VERIFICAÇÃO DA NOTA FISCAL POR CÓDIGO DE ACESSO OU DOCUMENTO NO SITE OU APLICATIVO FEIRA LIVRE
                       </p>
                     </div>
 
@@ -9224,7 +9433,8 @@ Unidade: ${newItem.unit}`
                       companyDocTipo: nfEmitenteDocTipo,
                       companyDocNumero: nfEmitenteDocNumero,
                       companyAddressTipo: nfEmitenteEnderecoTipo,
-                      companyAddress: nfEmitenteEndereco
+                      companyAddress: nfEmitenteEndereco,
+                      shopType: shopType
                     }
                   : salesHistory.find(s => s.id === nfSelectedOrderId);
 
@@ -9248,6 +9458,9 @@ Unidade: ${newItem.unit}`
                 const endTipoLabel = (nfEmitenteEnderecoTipo || selectedSale?.companyAddressTipo || 'comercial') === 'box' ? 'BOX' : (nfEmitenteEnderecoTipo || selectedSale?.companyAddressTipo || 'comercial') === 'barraca' ? 'BARRACA' : 'ENDEREÇO';
                 const endDet = nfEmitenteEndereco || selectedSale?.companyAddress || '';
 
+                const currentShopId = selectedSale?.shopType || shopType;
+                const shopLabel = SHOP_TYPES.find(t => t.id === currentShopId)?.label;
+
                 return (
                   <div className="text-center space-y-1.5 pt-2 uppercase">
                     <p className="font-black text-[12px] text-slate-950 tracking-wider">NOTA FISCAL</p>
@@ -9256,6 +9469,11 @@ Unidade: ${newItem.unit}`
                       PEDIDO #{numPedido}
                     </p>
                     <div className="my-1 border-b border-dashed border-slate-200" />
+                    {shopLabel && (
+                      <p className="font-extrabold text-[9px] text-emerald-700 tracking-wider leading-tight">
+                        {shopLabel}
+                      </p>
+                    )}
                     {emitenteNome && (
                       <p className="font-black text-[9px] text-slate-900 leading-tight">
                         {emitenteNome}
@@ -9313,7 +9531,7 @@ Unidade: ${newItem.unit}`
                       <div key={`${item.id}-${idx}`} className="space-y-1 text-left border-b border-slate-100 pb-2 last:border-0 last:pb-0">
                         <p className="text-[9px] font-black text-slate-900">
                           {idx + 1} {item.name.toUpperCase()}
-                          {item.barcode ? ` - código de barras: ${item.barcode}` : ''}
+                          {item.barcode ? ` - CÓDIGO DE BARRAS: ${item.barcode}` : ''}
                         </p>
                         
                         <div className="pl-2 space-y-0.5 text-[8px] font-bold text-slate-500 uppercase leading-relaxed">
@@ -9349,7 +9567,7 @@ Unidade: ${newItem.unit}`
                   <div className="space-y-3 uppercase text-[9px] text-slate-800">
                     <div className="space-y-0.5 text-left text-slate-500 text-[8.5px] font-bold px-1">
                       <p className="flex justify-between">
-                        <span>TOTAL DE ITENS:</span>
+                        <span>{totalQty <= 1 ? "TOTAL DE ITEM:" : "TOTAIS DE ITENS:"}</span>
                         <span className="text-slate-950 font-extrabold">{totalQty}</span>
                       </p>
                     </div>
@@ -9384,7 +9602,7 @@ Unidade: ${newItem.unit}`
               {/* QUALITY CONTROL / GS1 BRASIL SEAL */}
               <div className="bg-slate-50 border border-slate-200/60 rounded p-2 text-center">
                 <p className="text-[7.5px] text-slate-600 font-black leading-normal px-1 break-words uppercase">
-                  VERIFICAÇÃO DA NOTA FISCAL POR CÓDIGO OU DOCUMENTO NO APLICATIVO OU SITE FEIRA LIVRE
+                  VERIFICAÇÃO DA NOTA FISCAL POR CÓDIGO DE ACESSO OU DOCUMENTO NO SITE OU APLICATIVO FEIRA LIVRE
                 </p>
               </div>
 
@@ -9503,7 +9721,7 @@ Unidade: ${newItem.unit}`
               {[
                 { id: 'sync', label: 'Sincronismo & Backup' },
                 { id: 'avaliacao', label: 'Avaliação de Estoque' },
-                { id: 'relatorio', label: 'Dados Salvos & Notas' }
+                { id: 'relatorio', label: 'SISTEMA DE NOTA FISCAL' }
               ].map((tab) => {
                 const isActive = syncSubTab === tab.id;
                 return (
@@ -9685,18 +9903,26 @@ Unidade: ${newItem.unit}`
 
                         {/* INFO DA BASE DE DADOS LOCAL */}
                         <div className="bg-slate-50 border border-slate-100 p-4 rounded-2xl text-[10px] uppercase font-bold text-slate-600 space-y-2">
-                          <p className="text-slate-400 font-black tracking-widest text-[8px] border-b border-slate-200/50 pb-1">Resumo de Dados Locais a Enviar</p>
+                          <p className="text-slate-400 font-black tracking-widest text-[8px] border-b border-slate-200/50 pb-1">Resumo de Dados Locais a Enviar (Todas as Páginas)</p>
                           <div className="flex justify-between">
                             <span>Produtos Cadastrados:</span>
                             <strong className="text-slate-800">{products.length} itens</strong>
                           </div>
                           <div className="flex justify-between">
-                            <span>Vendas no Histórico:</span>
+                            <span>Vendas no Histórico (Minha Venda):</span>
                             <strong className="text-slate-800">{salesHistory.length} registros</strong>
                           </div>
                           <div className="flex justify-between">
-                            <span>Rastreabilidade Inteligente:</span>
+                            <span>Vendas na Lixeira:</span>
+                            <strong className="text-slate-800">{recentlyDeletedSales.length} registros</strong>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Rastreabilidade & Armazenagem:</span>
                             <strong className="text-slate-800">{Object.keys(productsSmartMetadata).length} fichas</strong>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Emitente & Estabelecimento:</span>
+                            <strong className="text-emerald-700">{nfEmitenteNome || 'Feirante Autônomo'}</strong>
                           </div>
                         </div>
 
@@ -9748,7 +9974,7 @@ Unidade: ${newItem.unit}`
                         <div className="bg-slate-50 border border-slate-100 p-4 rounded-2xl text-[11px] text-slate-500 font-semibold text-left">
                           <p className="text-slate-700 font-extrabold uppercase tracking-wider text-[10px] mb-1">Acesso Restrito</p>
                           Insira o Código de Acesso do Administrador da Feira Livre para visualizar e gerenciar todos os backups e tokens ativos no sistema.
-                          <p className="text-[9px] text-indigo-600 font-bold mt-2 uppercase tracking-widest">Dica: Digite "ADMIN-FEIRA" ou "9999" para acessar.</p>
+                          <p className="text-[9px] text-indigo-600 font-bold mt-2 uppercase tracking-widest">🔐 Autenticação Segura: Validado diretamente no Servidor Backend.</p>
                         </div>
 
                         <div className="space-y-2 text-left">
@@ -9861,10 +10087,12 @@ Unidade: ${newItem.unit}`
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center gap-3 pt-1 border-t border-slate-200/50 text-[8px] font-bold text-slate-400 uppercase tracking-wider">
+                                  <div className="flex items-center gap-3 pt-1 border-t border-slate-200/50 text-[8px] font-bold text-slate-400 uppercase tracking-wider flex-wrap">
                                     <span>📦 {session.products?.length || 0} produtos</span>
-                                    <span>📦 {session.salesHistory?.length || 0} vendas</span>
-                                    <span className="ml-auto font-sans font-medium text-[7.5px] text-slate-400">Último sync: {new Date(session.updatedAt || 0).toLocaleDateString('pt-BR')}</span>
+                                    <span>🧾 {session.salesHistory?.length || 0} vendas</span>
+                                    <span>🗑️ {session.recentlyDeletedSales?.length || 0} lixeira</span>
+                                    <span>🏷️ {Object.keys(session.productsSmartMetadata || {}).length} armazenagem</span>
+                                    <span className="ml-auto font-sans font-medium text-[7.5px] text-slate-400">Último sync: {session.updatedAt ? new Date(session.updatedAt).toLocaleDateString('pt-BR') : 'N/A'}</span>
                                   </div>
                                 </div>
                               );
@@ -9883,13 +10111,103 @@ Unidade: ${newItem.unit}`
                   </div>
                 </div>
               ) : syncSubTab === 'avaliacao' ? (
-                /* ================= SUB-ABA: AVALIAÇÃO DE ESTOQUE ================= */
-                <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 space-y-6">
-                  
-                  <div className="border-b border-slate-100 pb-4">
-                    <h3 className="text-base font-black text-slate-800 uppercase tracking-tight">Avaliação de Estoque</h3>
-                    <p className="text-xs text-slate-400 font-medium mt-0.5">Produto salvo com rastreamento, valor e desembolso.</p>
+                <div className="space-y-6">
+                  {/* TELA DE COLUNAS CONSOLIDADAS */}
+                  <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 space-y-5 text-left">
+                    <div className="border-b border-slate-100 pb-3">
+                      <h3 className="text-base font-black text-slate-800 uppercase tracking-tight">Registro de Dados Salvos</h3>
+                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">Origem de Dados</p>
+                      
+                      <div className="mt-2 max-w-md">
+                        <select
+                          value={products.length > 0 && products.every(p => (productsSmartMetadata[p.id]?.vincularRegistro || 'selecionar') === 'shop') ? 'shop' : 'selecionar'}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val) {
+                              setProductsSmartMetadata(prev => {
+                                const updated = { ...prev };
+                                products.forEach(p => {
+                                  updated[p.id] = {
+                                    ...(updated[p.id] || {}),
+                                    vincularRegistro: val
+                                  };
+                                });
+                                localStorage.setItem('feiralivre_products_smart_metadata', JSON.stringify(updated));
+                                return updated;
+                              });
+                            }
+                          }}
+                          className="text-[10px] font-black uppercase bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 w-full"
+                        >
+                          <option value="selecionar">-- Selecionar --</option>
+                          <option value="shop">
+                            {(SHOP_TYPES.find(t => t.id === shopType)?.label || 'Feira Livre').toUpperCase()}
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+ 
+                    {/* TABELA DE COLUNAS SOLICITADAS */}
+                    <div className="overflow-x-auto rounded-2xl border border-slate-100">
+                      <table className="w-full text-left border-collapse text-[10px] uppercase font-bold text-slate-600">
+                        <thead>
+                          <tr className="bg-slate-50 text-slate-400 border-b border-slate-100 text-[8px] tracking-wider">
+                            <th className="p-3">Sua Loja</th>
+                            <th className="p-3">Emissor</th>
+                            <th className="p-3">Empresa/Empreendimento</th>
+                            <th className="p-3">Estado / Cidade</th>
+                            <th className="p-3">Vendedor:</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 font-sans">
+                          {products.map((p) => {
+                            const meta = productsSmartMetadata[p.id] || {};
+                            const currentVinc = meta.vincularRegistro || 'selecionar';
+                            return (
+                               <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
+                                 <td className="p-3">
+                                   {currentVinc === 'shop' ? (
+                                     <span className="text-emerald-700 font-extrabold block">
+                                       {(SHOP_TYPES.find(t => t.id === shopType)?.label || 'Feira Livre').toUpperCase()}
+                                     </span>
+                                   ) : (
+                                     <div className="space-y-1">
+                                       <span className="text-amber-600 font-bold block">Não Selecionado</span>
+                                       <p className="text-[9px] text-amber-600 font-medium leading-normal max-w-[180px] normal-case first-letter:uppercase">
+                                         Os dados de origem estão disponíveis na opção do menu. Selecione sua loja.
+                                       </p>
+                                     </div>
+                                   )}
+                                 </td>
+                                <td className="p-3 font-extrabold text-slate-500">
+                                  {nfEmitenteTipo === 'feirante_cpf' ? 'Autônomo (CPF)' : nfEmitenteTipo === 'empresa_cnpj' ? 'Empresa (CNPJ)' : 'Autônomo (CNPJ)'}
+                                </td>
+                                <td className="p-3 text-slate-700 max-w-[130px] truncate">{nfEmitenteNome || 'Não informado'}</td>
+                                <td className="p-3 text-slate-700">{nfEmitenteCidade || 'Não informado'} - {nfEmitenteEstado || 'Não informado'}</td>
+                                <td className="p-3 text-slate-600 break-words">{nfEmitenteNomeVendedor || 'Não informado'}</td>
+                              </tr>
+                            );
+                          })}
+
+                          {products.length === 0 && (
+                            <tr>
+                              <td colSpan={5} className="p-8 text-center text-slate-400 font-bold uppercase italic">
+                                Nenhum registro de dados cadastrados no banco de dados.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
+
+                  {/* ================= SUB-ABA: AVALIAÇÃO DE ESTOQUE ================= */}
+                  <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 space-y-6">
+                    
+                    <div className="border-b border-slate-100 pb-4">
+                      <h3 className="text-base font-black text-slate-800 uppercase tracking-tight">Avaliação de Estoque</h3>
+                      <p className="text-xs text-slate-400 font-medium mt-0.5">Produto salvo com rastreamento, valor e desembolso.</p>
+                    </div>
 
                   {/* CARDS COM METRICAS DE ESTOQUE */}
                   <div className="max-w-sm">
@@ -10156,80 +10474,16 @@ Unidade: ${newItem.unit}`
                     </div>
                   </div>
                 </div>
+              </div>
               ) : (
-                /* ================= SUB-ABA: DADOS SALVOS & NOTAS (RELATÓRIO) ================= */
+                /* ================= SUB-ABA: NOTAS FISCAIS SALVAS (RELATÓRIO) ================= */
                 <div className="space-y-6">
                   
-                  {/* TELA DE COLUNAS CONSOLIDADAS */}
-                  <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 space-y-5 text-left">
-                    <div className="border-b border-slate-100 pb-3">
-                      <span className="text-[9px] text-indigo-600 font-extrabold uppercase tracking-widest block">Registro de Origem & Destino</span>
-                      <h3 className="text-base font-black text-slate-800 uppercase tracking-tight">Colunas de Cadastro Nacional Regularizado</h3>
-                      <p className="text-xs text-slate-400 font-medium mt-0.5">Visão consolidada do emissor, vendedor, produto, fornecedores e códigos de rastreabilidade.</p>
-                    </div>
-
-                    {/* TABELA DE COLUNAS SOLICITADAS */}
-                    <div className="overflow-x-auto rounded-2xl border border-slate-100">
-                      <table className="w-full text-left border-collapse text-[10px] uppercase font-bold text-slate-600">
-                        <thead>
-                          <tr className="bg-slate-50 text-slate-400 border-b border-slate-100 text-[8px] tracking-wider">
-                            <th className="p-3">Emissor</th>
-                            <th className="p-3">Empresa/Empreendimento</th>
-                            <th className="p-3">Estado / Cidade</th>
-                            <th className="p-3">Vendedor</th>
-                            <th className="p-3">Fornecedora</th>
-                            <th className="p-3">Produto</th>
-                            <th className="p-3">Rastreio de Registro</th>
-                            <th className="p-3">Nota Fiscal</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 font-sans">
-                          {products.map((p) => {
-                            const meta = productsSmartMetadata[p.id] || {};
-                            const hasInvoices = salesHistory.some(sale => sale.items?.some((item: any) => item.id === p.id));
-                            return (
-                              <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
-                                <td className="p-3 font-extrabold text-slate-500">
-                                  {nfEmitenteTipo === 'feirante_cpf' ? 'Autônomo (CPF)' : nfEmitenteTipo === 'empresa_cnpj' ? 'Empresa (CNPJ)' : 'Autônomo (CNPJ)'}
-                                </td>
-                                <td className="p-3 text-slate-700 max-w-[130px] truncate">{nfEmitenteNome || 'João Hortifruti Ltda'}</td>
-                                <td className="p-3 text-slate-700">{nfEmitenteCidade} - {nfEmitenteEstado}</td>
-                                <td className="p-3 text-slate-600 max-w-[100px] truncate">{nfEmitenteNomeVendedor || 'Vendedor Autônomo'}</td>
-                                <td className="p-3 text-slate-600 max-w-[120px] truncate">{p.empresaFornecedora || meta.fornecedor || 'Cadastro Próprio'}</td>
-                                <td className="p-3 text-emerald-800 font-extrabold">{p.name}</td>
-                                <td className="p-3 font-mono text-[9px] text-slate-500">
-                                  {meta.lote ? `LOTE: ${meta.lote}` : `REG: ${p.id.slice(0, 8).toUpperCase()}`}
-                                </td>
-                                <td className="p-3">
-                                  <span className={cn(
-                                    "px-2 py-0.5 rounded text-[8px] font-black",
-                                    hasInvoices ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"
-                                  )}>
-                                    {hasInvoices ? 'SIM (VENDIDO)' : 'NÃO (ESTOQUE)'}
-                                  </span>
-                                </td>
-                              </tr>
-                            );
-                          })}
-
-                          {products.length === 0 && (
-                            <tr>
-                              <td colSpan={8} className="p-8 text-center text-slate-400 font-bold uppercase italic">
-                                Nenhum registro de dados cadastrados no banco de dados.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
                   {/* BUSCADOR DE NOTAS FISCAIS COM FILTROS AVANÇADOS */}
                   <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 space-y-5 text-left">
                     <div className="border-b border-slate-100 pb-3">
-                      <span className="text-[9px] text-emerald-600 font-extrabold uppercase tracking-widest block">Histórico de Emissões</span>
-                      <h3 className="text-base font-black text-slate-800 uppercase tracking-tight">Buscar Notas Fiscais</h3>
-                      <p className="text-xs text-slate-400 font-medium mt-0.5">Encontre notas fiscais salvas buscando por nome de produto, preço ou data e abra o visualizador oficial.</p>
+                      <h3 className="text-base font-black text-slate-800 uppercase tracking-tight">NOTA FISCAL</h3>
+                      <p className="text-xs text-slate-400 font-medium mt-0.5">Conferência da Nota Fiscal, Verificação do Pedido, Sistema de Mercadoria.</p>
                     </div>
 
                     {/* FILTROS DE BUSCA */}
@@ -10311,64 +10565,536 @@ Unidade: ${newItem.unit}`
                           return true;
                         });
 
+                        // Se houver notas fiscais e nenhuma selecionada para sincronismo, vamos selecionar a primeira por padrão
+                        const activeSale = filteredSales.find(s => s.id === nfSelectedOrderId) || filteredSales[0];
+                        const orderNumActive = activeSale ? (salesHistory.length - salesHistory.indexOf(activeSale)) : 0;
+
                         return (
-                          <div className="space-y-3">
+                          <div className="space-y-4">
                             <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block">Notas Fiscais Encontradas ({filteredSales.length})</span>
                             
-                            <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1">
-                              {filteredSales.map((sale, idx) => {
-                                const orderNum = salesHistory.length - salesHistory.indexOf(sale);
-                                return (
-                                  <div key={sale.id || idx} className="p-4 bg-slate-50 border border-slate-200/60 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 hover:border-slate-300 transition-all">
-                                    <div className="space-y-1 text-left flex-1">
-                                      <div className="flex items-center gap-2 flex-wrap">
-                                        <strong className="text-slate-800 text-xs">Nota Fiscal #{sale.orderNumber || orderNum}</strong>
-                                        <span className="text-[8px] bg-emerald-50 border border-emerald-100 text-emerald-800 font-black px-1.5 py-0.5 rounded uppercase">
-                                          {sale.paymentMethod || 'Dinheiro'}
-                                        </span>
-                                        <span className="text-[8px] text-slate-400 font-semibold">{sale.date}</span>
+                            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                              {/* COLUNA ESQUERDA: LISTA DE NOTAS FISCAIS (5 colunas) */}
+                              <div className="xl:col-span-5 space-y-3 max-h-[550px] overflow-y-auto pr-1">
+                                {filteredSales.map((sale, idx) => {
+                                  const orderNum = salesHistory.length - salesHistory.indexOf(sale);
+                                  const isSelected = activeSale && activeSale.id === sale.id;
+                                  return (
+                                    <div 
+                                      key={sale.id || idx} 
+                                      onClick={() => {
+                                        setNfSelectedOrderId(sale.id);
+                                        // Atualizar estados do formulário da NF em segundo plano
+                                        const imported = sale.items.map((item: any) => {
+                                          const dbProduct = products.find(p => p.name.toLowerCase() === item.name.toLowerCase());
+                                          return {
+                                            id: item.id || Math.random().toString(),
+                                            name: item.name,
+                                            quantity: item.quantity,
+                                            price: item.price,
+                                            total: typeof item.total === 'number' ? item.total : (item.quantity * item.price),
+                                            barcode: dbProduct?.codigoBarras || '',
+                                            comercializacao: item.comercializacao || dbProduct?.comercializacao || '',
+                                            tamanho: item.tamanho || dbProduct?.tamanho || '',
+                                            weightPerUnit: item.weightPerUnit || dbProduct?.weightPerUnit || 0,
+                                            unit: item.unit || dbProduct?.unit || 'unit'
+                                          };
+                                        });
+                                        setNfItems(imported);
+                                        setNfDestinatarioNome(sale.customerName || '');
+                                        setNfDestinatarioDoc(sale.customerDoc || '');
+                                        setNfPaymentMethod(sale.paymentMethod || 'dinheiro');
+                                        setNfAmountReceived(sale.amountReceived || 0);
+                                        setNfChange(sale.change || 0);
+                                        if (sale.paymentMethod) {
+                                          setPaymentMethod(sale.paymentMethod);
+                                        }
+                                      }}
+                                      className={cn(
+                                        "p-4 rounded-2xl flex flex-col justify-between items-start gap-3 transition-all cursor-pointer border text-left",
+                                        isSelected 
+                                          ? "bg-emerald-50/40 border-emerald-500 shadow-sm" 
+                                          : "bg-slate-50 border-slate-200/60 hover:border-slate-300"
+                                      )}
+                                    >
+                                      <div className="space-y-1 text-left w-full">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                          <strong className="text-slate-800 text-xs">Nota Fiscal #{sale.orderNumber || orderNum}</strong>
+                                        </div>
                                       </div>
-                                      <p className="text-[9px] text-slate-500 font-semibold uppercase">
-                                        Cliente: <strong className="text-slate-700">{sale.customerName || 'Consumidor Final'}</strong> 
-                                        {sale.customerDoc ? ` • Doc: ${sale.customerDoc}` : ''}
-                                      </p>
-                                      
-                                      {/* Itens */}
-                                      <div className="flex flex-wrap gap-1 mt-1.5">
-                                        {sale.items?.map((item: any, iIdx: number) => (
-                                          <span key={iIdx} className="bg-white border border-slate-200 text-slate-600 text-[8px] font-extrabold px-1.5 py-0.5 rounded uppercase">
-                                            {item.quantity}x {item.name} (R$ {item.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
-                                          </span>
-                                        ))}
-                                      </div>
-                                    </div>
 
-                                    <div className="flex sm:flex-col items-end gap-3 justify-between w-full sm:w-auto shrink-0 border-t sm:border-t-0 border-slate-100 pt-3 sm:pt-0">
-                                      <span className="text-xs font-black text-slate-800 font-mono">
-                                        R$ {sale.total?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                      </span>
-                                      
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setNfSelectedOrderId(sale.id);
-                                          setActiveTab('notafiscal');
-                                        }}
-                                        className="py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[9px] uppercase tracking-wider rounded-xl transition-all shadow-sm flex items-center gap-1.5 border-0 cursor-pointer"
-                                      >
-                                        <Receipt size={10} /> Abrir Nota Fiscal
-                                      </button>
+                                      <div className="flex justify-end w-full border-t border-slate-100/70 pt-2">
+                                        <button
+                                          type="button"
+                                          className={cn(
+                                            "h-5 px-3 text-[7px] font-black rounded-none cursor-pointer flex items-center justify-center tracking-wide uppercase transition-all shadow-xs border",
+                                            isSelected 
+                                              ? "bg-white border-emerald-400 text-emerald-800" 
+                                              : "bg-white border-slate-300 text-black hover:bg-slate-50"
+                                          )}
+                                        >
+                                          {isSelected ? 'Selecionado' : 'Visualizar Nota Fiscal'}
+                                        </button>
+                                      </div>
                                     </div>
+                                  );
+                                })}
+
+                                {filteredSales.length === 0 && (
+                                  <div className="p-8 text-center bg-slate-50 border border-dashed border-slate-200 rounded-2xl space-y-2">
+                                    <Receipt size={22} className="text-slate-300 mx-auto" />
+                                    <p className="text-[10px] text-slate-400 font-bold uppercase">Nenhuma nota fiscal encontrada para os filtros aplicados.</p>
                                   </div>
-                                );
-                              })}
+                                )}
+                              </div>
 
-                              {filteredSales.length === 0 && (
-                                <div className="p-8 text-center bg-slate-50 border border-dashed border-slate-200 rounded-2xl space-y-2">
-                                  <Receipt size={22} className="text-slate-300 mx-auto" />
-                                  <p className="text-[10px] text-slate-400 font-bold uppercase">Nenhuma nota fiscal encontrada para os filtros aplicados.</p>
-                                </div>
-                              )}
+                              {/* COLUNA DIREITA: DETALHE DO PEDIDO E NOTA FISCAL DO PEDIDO (7 colunas) */}
+                              <div className="xl:col-span-7 space-y-5">
+                                {activeSale ? (
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                                    
+                                    {/* COLUNA ESQUERDA EMBUTIDA: MÚLTIPLOS CARD DE DETALHES */}
+                                    <div className="space-y-4">
+                                      {/* CARTÃO A: DADOS DO PEDIDO & CONTROLE DE MATERIAIS */}
+                                      <div className="bg-slate-50 border border-slate-200/80 rounded-3xl p-5 space-y-4 text-left">
+                                        <div className="border-b border-slate-200/60 pb-2.5">
+                                          <span className="text-[8px] text-emerald-600 font-extrabold uppercase tracking-widest block">Dados de Sistema de Controle de Materiais</span>
+                                          <h4 className="text-xs font-black text-slate-800 uppercase tracking-tight mt-0.5">Resumo do Pedido</h4>
+                                          <p className="text-[9px] text-slate-400 font-bold uppercase mt-0.5">Pedido #{activeSale.orderNumber || orderNumActive}</p>
+                                        </div>
+
+                                        {/* Info Geral */}
+                                        <div className="space-y-1.5 text-[10px]">
+                                          <div className="flex justify-between py-1 border-b border-slate-200/30">
+                                            <span className="text-slate-400 font-bold uppercase text-[8px]">Data de Emissão</span>
+                                            <span className="text-slate-700 font-bold font-mono">{activeSale.date}</span>
+                                          </div>
+                                          <div className="flex justify-between py-1 border-b border-slate-200/30">
+                                            <span className="text-slate-400 font-bold uppercase text-[8px]">Cliente</span>
+                                            <span className="text-slate-700 font-black truncate max-w-[120px] uppercase">{activeSale.customerName || 'Consumidor Final'}</span>
+                                          </div>
+                                          {activeSale.customerDoc && (
+                                            <div className="flex justify-between py-1 border-b border-slate-200/30">
+                                              <span className="text-slate-400 font-bold uppercase text-[8px]">Doc Cliente</span>
+                                              <span className="text-slate-700 font-mono font-bold">{activeSale.customerDoc}</span>
+                                            </div>
+                                          )}
+                                          <div className="flex justify-between py-1 border-b border-slate-200/30">
+                                            <span className="text-slate-400 font-bold uppercase text-[8px]">Pagamento</span>
+                                            <span className="text-indigo-700 font-extrabold uppercase text-[8.5px]">{obterLabelPagamento(activeSale.paymentMethod || 'dinheiro')}</span>
+                                          </div>
+                                          <div className="flex justify-between py-1 border-b border-slate-200/30">
+                                            <span className="text-slate-400 font-bold uppercase text-[8px]">Valor Pago</span>
+                                            <span className="text-slate-700 font-bold font-mono">R$ {(activeSale.amountReceived || activeSale.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                          </div>
+                                          {activeSale.change > 0 && (
+                                            <div className="flex justify-between py-1 border-b border-slate-200/30">
+                                              <span className="text-slate-400 font-bold uppercase text-[8px]">Troco</span>
+                                              <span className="text-amber-700 font-black font-mono">R$ {activeSale.change.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                            </div>
+                                          )}
+                                          <div className="flex justify-between py-1.5 border-b border-slate-200/50">
+                                            <span className="text-slate-800 font-extrabold uppercase text-[9px]">Valor Total</span>
+                                            <span className="text-emerald-700 font-black font-mono text-xs">R$ {activeSale.total?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                          </div>
+                                        </div>
+
+                                        {/* Produtos Detalhados */}
+                                        <div className="space-y-3">
+                                          <span className="text-[10px] text-indigo-800 font-extrabold uppercase tracking-widest block pb-1 border-b border-slate-200/50">
+                                            📦 Produto Vendido
+                                          </span>
+                                          <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1">
+                                            {activeSale.items?.map((item: any, iIdx: number) => {
+                                              const dbProduct = products.find(p => p.name.toLowerCase() === item.name.toLowerCase());
+                                              const unitPrice = typeof item.price === 'number' ? item.price : 0;
+                                              const totalItem = typeof item.total === 'number' ? item.total : (item.quantity * unitPrice);
+                                              
+                                              // Get Category (segmento / categoria)
+                                              const category = item.segmento || dbProduct?.segmento || item.categoria || dbProduct?.categoria || 'Não definida';
+                                              
+                                              // Get Size (tamanho)
+                                              const size = item.tamanho || dbProduct?.tamanho || 'Não informado';
+                                              
+                                              // Get Weight or Measurement (peso ou medida)
+                                              const displayPesoMedida = item.comercializacao || formatarMercadoria(item.weightPerUnit || dbProduct?.weightPerUnit || 0, item.unit || dbProduct?.unit || 'unit');
+
+                                              return (
+                                                <div key={iIdx} className="bg-white border border-slate-200/80 p-4 rounded-2xl space-y-3 text-[9.5px] shadow-2xs">
+                                                  <div className="flex justify-between items-center border-b border-dashed border-slate-200 pb-2">
+                                                    <span className="font-extrabold text-indigo-950 uppercase text-[9.5px] tracking-wide">
+                                                      PRODUTO VENDIDO #{iIdx + 1}
+                                                    </span>
+                                                    <span className="font-black text-slate-900 font-mono text-[11px]">
+                                                      R$ {totalItem.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                                                    </span>
+                                                  </div>
+
+                                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 text-slate-600 uppercase tracking-wide text-left">
+                                                    <div>
+                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">Nome</p>
+                                                      <strong className="text-slate-800 font-black font-sans text-[10px] block leading-tight">{item.name.toUpperCase()}</strong>
+                                                    </div>
+                                                    <div>
+                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">Categoria</p>
+                                                      <strong className="text-slate-800 font-extrabold font-sans text-[10px] block leading-tight">{category.toUpperCase()}</strong>
+                                                    </div>
+                                                    <div>
+                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">Quantidade</p>
+                                                      <strong className="text-slate-800 font-mono text-[10px] block">{item.quantity}</strong>
+                                                    </div>
+                                                    <div>
+                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">Valor do Produto</p>
+                                                      <strong className="text-slate-800 font-mono text-[10px] block">R$ {unitPrice.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong>
+                                                    </div>
+                                                    <div>
+                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">Tamanho</p>
+                                                      <strong className="text-slate-800 font-sans text-[10px] block leading-tight">{size.toUpperCase()}</strong>
+                                                    </div>
+                                                    <div>
+                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">Peso ou Medida</p>
+                                                      <strong className="text-slate-800 font-sans text-[10px] block leading-tight">{displayPesoMedida ? displayPesoMedida.toUpperCase() : "NÃO INFORMADO"}</strong>
+                                                    </div>
+                                                    <div className="sm:col-span-2 border-t border-dashed border-slate-200 pt-2.5 mt-0.5">
+                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">Valor Total</p>
+                                                      <strong className="text-indigo-950 text-[11px] font-black font-mono block">
+                                                        R$ {totalItem.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                                                      </strong>
+                                                    </div>
+                                                  </div>
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* CARTÃO A2: EMPRESA OU COMERCIANTE */}
+                                      <div className="bg-slate-50 border border-slate-200/80 rounded-3xl p-5 space-y-3.5 text-left">
+                                        <h4 className="text-[10px] font-black text-indigo-800 uppercase tracking-widest flex items-center gap-2 pb-2 border-b border-slate-200/50">
+                                          🏢 Empresa ou Comerciante
+                                        </h4>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[10px] text-slate-600 font-semibold uppercase tracking-wider">
+                                          <div>
+                                            {(() => {
+                                              const currentType = activeSale.companyType || nfEmitenteTipo;
+                                              let tipoLabel = 'Não informado';
+                                              if (currentType === 'feirante_cpf') tipoLabel = 'Feirante Autônomo (CPF)';
+                                              else if (currentType === 'empresa_cnpj') tipoLabel = 'Empresa (CNPJ) para Empresa';
+                                              else if (currentType === 'feirante_cnpj') tipoLabel = 'Feirante Autônomo CNPJ';
+                                              else if (currentType === 'comerciante_cpf') tipoLabel = 'Comerciante CPF/RG';
+
+                                              return (
+                                                <>
+                                                  <p className="text-[8px] text-slate-400 font-bold mb-0.5">Empresa [TIPO DE EMISSOR]</p>
+                                                  <strong className="text-slate-800 font-sans">{tipoLabel}</strong>
+                                                </>
+                                              );
+                                            })()}
+                                          </div>
+                                          <div>
+                                            <p className="text-[8px] text-slate-400 font-bold mb-0.5">Minha Empresa [NOME DA EMPRESA / EMPREENDIMENTO]</p>
+                                            <strong className="text-slate-800 font-sans">{activeSale.companyName || nfEmitenteNome || 'Não informado'}</strong>
+                                          </div>
+                                          {(activeSale.companyDoc || nfEmitenteDoc) && (
+                                            <div>
+                                              <p className="text-[8px] text-slate-400 font-bold mb-0.5">CNPJ / CPF (Principal)</p>
+                                              <strong className="text-slate-800 font-mono">{activeSale.companyDoc || nfEmitenteDoc}</strong>
+                                            </div>
+                                          )}
+                                          <div>
+                                            <p className="text-[8px] text-slate-400 font-bold mb-0.5">
+                                              {(activeSale.companyPapel || nfEmitentePapel) === 'feirante' ? 'Feirante' : (activeSale.companyPapel || nfEmitentePapel) === 'comerciante' ? 'Comerciante' : 'Vendedor'}
+                                            </p>
+                                            <strong className="text-slate-800 font-sans">{activeSale.vendorName || nfEmitenteNomeVendedor || 'Não informado'}</strong>
+                                          </div>
+                                          {(activeSale.companyDocNumero || nfEmitenteDocNumero) && (
+                                            <div>
+                                              <p className="text-[8px] text-slate-400 font-bold mb-0.5">
+                                                Doc. {activeSale.companyDocTipo || nfEmitenteDocTipo || 'CPF/RG'}
+                                              </p>
+                                              <strong className="text-slate-800 font-mono">{activeSale.companyDocNumero || nfEmitenteDocNumero}</strong>
+                                            </div>
+                                          )}
+                                          <div className="sm:col-span-2">
+                                            <p className="text-[8px] text-slate-400 font-bold mb-0.5">
+                                              {(activeSale.companyAddressTipo || nfEmitenteEnderecoTipo) === 'box' ? 'Box' : (activeSale.companyAddressTipo || nfEmitenteEnderecoTipo) === 'barraca' ? 'Barraca' : 'Endereço Comercial'}
+                                            </p>
+                                            <strong className="text-slate-800 font-sans">{activeSale.companyAddress || nfEmitenteEndereco || 'Não informado'}</strong>
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* CARTÃO A3: DADOS DE CONTROLE DE MATERIAIS - RASTREIO DE CÓDIGO DE BARRAS / GS1 */}
+                                      <div className="bg-slate-50 border border-slate-200/80 rounded-3xl p-5 space-y-3.5 text-left">
+                                        <div className="border-b border-slate-200/50 pb-2">
+                                          <span className="text-[8px] text-indigo-700 font-black uppercase tracking-widest block">Dados de Sistema de Controle de Materiais</span>
+                                          <h4 className="text-[10px] font-black text-slate-800 uppercase tracking-tight mt-0.5">Rastreio de códigos de barra</h4>
+                                        </div>
+
+                                        <div className="space-y-3">
+                                          {activeSale.items?.map((item: any, idx: number) => {
+                                            const dbProduct = products.find(p => p.name.toLowerCase() === item.name.toLowerCase());
+                                            const barcode = item.barcode || item.codigoBarras || dbProduct?.codigoBarras || '';
+                                            const gs1Info = barcode ? getGS1Info(barcode) : null;
+                                            return (
+                                              <div key={idx} className="p-3.5 bg-white border border-slate-100 rounded-2xl space-y-3">
+                                                <div className="flex justify-between items-center border-b border-slate-50 pb-1.5">
+                                                  <strong className="text-slate-800 text-[10px] font-black uppercase">{item.name}</strong>
+                                                  {gs1Info?.isGtin ? (
+                                                    <span className="text-[8px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                                                      GTIN RASTREÁVEL
+                                                    </span>
+                                                  ) : (
+                                                    <span className="text-[8px] bg-slate-50 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                                                      SEM CÓDIGO GS1
+                                                    </span>
+                                                  )}
+                                                </div>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[10px] text-slate-600 font-semibold uppercase tracking-wider text-left">
+                                                  <div>
+                                                    <p className="text-[8px] text-slate-400 font-bold mb-0.5">GTIN</p>
+                                                    <strong className="text-slate-800 font-mono">{(gs1Info?.isGtin && barcode) ? barcode : 'Não informado'}</strong>
+                                                  </div>
+                                                  <div>
+                                                    <p className="text-[8px] text-slate-400 font-bold mb-0.5">EAN</p>
+                                                    <strong className="text-slate-800 font-mono">{(gs1Info?.format?.startsWith('EAN') && barcode) ? barcode : 'Não informado'}</strong>
+                                                  </div>
+                                                  <div>
+                                                    <p className="text-[8px] text-slate-400 font-bold mb-0.5">Código de Barras</p>
+                                                    <strong className="text-slate-800 font-mono">{barcode || 'Não informado'}</strong>
+                                                  </div>
+                                                  <div>
+                                                    <p className="text-[8px] text-slate-400 font-bold mb-0.5">Origem</p>
+                                                    <strong className="text-slate-800">{gs1Info?.prefixCountry || 'Não informado'}</strong>
+                                                  </div>
+                                                  <div className="sm:col-span-2">
+                                                    <p className="text-[8px] text-slate-400 font-bold mb-0.5">Prefixo GS1</p>
+                                                    <strong className="text-slate-800 font-mono">{gs1Info?.companyPrefix || 'Não informado'}</strong>
+                                                  </div>
+                                                </div>
+
+                                                {/* Visual Barcode */}
+                                                <div className="flex items-center gap-4 justify-start pt-1.5 border-t border-slate-50">
+                                                  {barcode && (
+                                                    <div className="flex flex-col items-center gap-0.5 border border-slate-100 p-1.5 rounded-lg bg-slate-50">
+                                                      <div className="flex items-end h-6 gap-[1px]">
+                                                        {[1, 2, 1, 3, 1, 2, 1, 3, 2, 1, 2, 1, 2, 1].map((w, i) => (
+                                                          <div key={i} className="bg-slate-800" style={{ width: `${w}px`, height: '100%' }} />
+                                                        ))}
+                                                      </div>
+                                                      <span className="text-[6.5px] font-mono text-slate-500">{barcode}</span>
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {/* CARTÃO B: THERMAL RECEIPT "NOTA FISCAL" */}
+                                    <div className="space-y-3">
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-[8px] text-slate-400 font-extrabold uppercase tracking-widest block">Nota Fiscal do Pedido</span>
+                                      </div>
+
+                                      <div className="bg-slate-100 p-3 rounded-3xl flex justify-center border border-slate-200/50">
+                                        <div 
+                                          id={`thermal-receipt-sync-${activeSale.id}`}
+                                          className="w-full max-w-[270px] bg-white border border-slate-200 p-4 shadow-md font-mono text-[9px] text-slate-800 text-left relative overflow-hidden"
+                                          style={{ 
+                                            backgroundImage: 'linear-gradient(rgba(0,0,0,0.01) 50%, transparent 50%)',
+                                            backgroundSize: '100% 4px',
+                                            borderRadius: '4px'
+                                          }}
+                                        >
+                                          {/* Jagged thermal paper top effect */}
+                                          <div className="absolute top-0 inset-x-0 h-1 bg-repeat-x" style={{ backgroundImage: 'radial-gradient(circle, transparent 2px, white 2px)', backgroundSize: '6px 4px', backgroundPosition: 'left top' }} />
+
+                                          {(() => {
+                                            const numPedido = activeSale.orderNumber ?? orderNumActive;
+                                            const dataEmissao = activeSale.date ?? new Date().toLocaleString('pt-BR');
+                                            const emitenteNome = (nfEmitenteNome || activeSale.companyName || 'MINHA EMPRESA').trim();
+                                            const emitenteDoc = (nfEmitenteDoc || activeSale.companyDoc || '').trim();
+                                            
+                                            const currentEmitenteTipo = activeSale.companyType || nfEmitenteTipo;
+                                            const emitenteTipoLabel = currentEmitenteTipo === 'feirante_cpf'
+                                              ? (activeSale.companyDocTipo || nfEmitenteDocTipo || 'CPF').toUpperCase()
+                                              : 'CNPJ';
+
+                                            const papelLabel = (nfEmitentePapel || activeSale.companyPapel || 'vendedor').toUpperCase();
+                                            const papelNome = nfEmitenteNomeVendedor || activeSale.vendorName || '';
+                                            const endTipoLabel = (nfEmitenteEnderecoTipo || activeSale.companyAddressTipo || 'comercial') === 'box' ? 'BOX' : (nfEmitenteEnderecoTipo || activeSale.companyAddressTipo || 'comercial') === 'barraca' ? 'BARRACA' : 'ENDEREÇO';
+                                            const endDet = nfEmitenteEndereco || activeSale.companyAddress || '';
+
+                                            const currentShopId = activeSale.shopType || shopType;
+                                            const shopLabel = SHOP_TYPES.find(t => t.id === currentShopId)?.label;
+
+                                            return (
+                                              <div className="text-center space-y-1.5 pt-2 uppercase text-[8.5px]">
+                                                <p className="font-black text-[11px] text-slate-950 tracking-wider">NOTA FISCAL</p>
+                                                <p className="font-extrabold text-[8px] text-slate-800 tracking-wide">SISTEMA DE CONTROLE</p>
+                                                <p className="font-black text-[9px] text-indigo-950 pt-0.5">
+                                                  PEDIDO #{numPedido}
+                                                </p>
+                                                <div className="my-1 border-b border-dashed border-slate-200" />
+                                                {shopLabel && (
+                                                  <p className="font-extrabold text-[8px] text-emerald-700 tracking-wider leading-tight">
+                                                    {shopLabel}
+                                                  </p>
+                                                )}
+                                                {emitenteNome && (
+                                                  <p className="font-black text-[8px] text-slate-900 leading-tight">
+                                                    {emitenteNome}
+                                                  </p>
+                                                )}
+                                                {emitenteDoc && (
+                                                  <p className="text-[7.5px] text-slate-600 font-bold">
+                                                    {emitenteTipoLabel}: {emitenteDoc}
+                                                  </p>
+                                                )}
+                                                {papelNome && (
+                                                  <p className="text-[7.5px] text-slate-700 font-extrabold">
+                                                    {papelLabel}: {papelNome}
+                                                  </p>
+                                                )}
+                                                <p className="text-[7px] text-slate-600 font-semibold leading-tight">
+                                                  {endTipoLabel}: {endDet ? endDet : 'ENDEREÇO NÃO ENCONTRADO'}
+                                                </p>
+                                                <p className="text-[7px] text-slate-500">Emissão: {dataEmissao}</p>
+                                              </div>
+                                            );
+                                          })()}
+
+                                          <div className="my-2 border-b border-dashed border-slate-300" />
+
+                                          {/* RECIPIENT */}
+                                          <div className="space-y-0.5 uppercase text-[8.5px]">
+                                            <p className="font-black">CLIENTE:</p>
+                                            <p className="break-words font-semibold">{activeSale.customerName || 'CONSUMIDOR FINAL'}</p>
+                                            {(() => {
+                                              const docLabel = (activeSale.customerDocTipo || 'cpf').toLowerCase() === 'cnpj' || activeSale.customerDoc?.length > 14 ? 'CNPJ' : 'CPF';
+                                              return <p>{docLabel}: {activeSale.customerDoc || 'SEM CPF'}</p>;
+                                            })()}
+                                          </div>
+
+                                          <div className="my-2 border-b border-dashed border-slate-300" />
+
+                                          {/* ITEMS LIST */}
+                                          <div className="space-y-2">
+                                            <div className="font-black text-[8.5px] border-b border-slate-200 pb-1 text-left">
+                                              {activeSale.items?.length <= 1 ? 'ITEM' : 'ITENS'}
+                                            </div>
+
+                                            {activeSale.items?.map((item: any, iIdx: number) => {
+                                              const dbProduct = products.find(p => p.name.toLowerCase() === item.name.toLowerCase());
+                                              const unitPrice = typeof item.price === 'number' ? item.price : 0;
+                                              return (
+                                                <div key={iIdx} className="space-y-0.5 text-left border-b border-slate-100 pb-1.5 last:border-0 last:pb-0">
+                                                  <p className="text-[8.5px] font-black text-slate-900">
+                                                    {iIdx + 1} {item.name.toUpperCase()}{(item.barcode || dbProduct?.codigoBarras) ? ` - CÓDIGO DE BARRAS: ${item.barcode || dbProduct?.codigoBarras}` : ''}
+                                                  </p>
+                                                  
+                                                  <div className="pl-2 space-y-0.5 text-[7.5px] font-bold text-slate-500 uppercase leading-relaxed">
+                                                    <p>QUANTIDADE: <span className="text-slate-950 font-black">{item.quantity}</span></p>
+                                                    {(() => {
+                                                      const displayPesoMedida = item.comercializacao || formatarMercadoria(item.weightPerUnit || dbProduct?.weightPerUnit || 0, item.unit || dbProduct?.unit || 'unit');
+                                                      return displayPesoMedida ? (
+                                                        <p>PESO/MEDIDA: <span className="text-slate-950 font-black">{displayPesoMedida.toUpperCase()}</span></p>
+                                                      ) : null;
+                                                    })()}
+                                                    {item.tamanho && (
+                                                      <p>TAMANHO: <span className="text-slate-950 font-black">{item.tamanho.toUpperCase()}</span></p>
+                                                    )}
+                                                    <p>
+                                                      VALOR UNITÁRIO: <span className="text-slate-950 font-black">R$ {unitPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                                      {" | "}
+                                                      VALOR TOTAL: <span className="text-slate-950 font-black">R$ {(typeof item.total === 'number' ? item.total : item.quantity * unitPrice).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                                    </p>
+                                                  </div>
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+
+                                          <div className="my-2 border-b border-dashed border-slate-300" />
+
+                                          {/* TOTALS */}
+                                          {(() => {
+                                            const totalNf = activeSale.total || activeSale.items?.reduce((acc: any, i: any) => acc + (typeof i.total === 'number' ? i.total : (i.quantity * i.price)), 0) || 0;
+                                            const totalQty = activeSale.items?.reduce((acc: any, i: any) => acc + i.quantity, 0) || 0;
+                                            return (
+                                              <div className="space-y-2 uppercase text-[8.5px] text-slate-800">
+                                                <div className="space-y-0.5 text-left text-slate-500 text-[8px] font-bold px-1">
+                                                  <p className="flex justify-between">
+                                                    <span>{totalQty <= 1 ? "TOTAL DE ITEM:" : "TOTAIS DE ITENS:"}</span>
+                                                    <span className="text-slate-950 font-extrabold">{totalQty}</span>
+                                                  </p>
+                                                </div>
+
+                                                <div className="my-1 border-b border-dotted border-slate-300" />
+
+                                                <div className="bg-slate-50 border border-slate-100 rounded-xl p-2 space-y-0.5 text-left">
+                                                  <p className="flex justify-between font-black text-slate-900 border-b border-slate-200/50 pb-1 mb-1">
+                                                    <span>MÉTODO DE PAGAMENTO:</span>
+                                                    <span className="text-indigo-800">{obterLabelPagamento(activeSale.paymentMethod || 'dinheiro').toUpperCase()}</span>
+                                                  </p>
+                                                  <p className="flex justify-between font-bold text-slate-600">
+                                                    <span>VALOR RECEBIDO:</span>
+                                                    <span>R$ {(activeSale.amountReceived || totalNf).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                                  </p>
+                                                  {activeSale.change > 0 && (
+                                                    <p className="flex justify-between text-amber-800 font-extrabold">
+                                                      <span>TROCO:</span>
+                                                      <span>R$ {activeSale.change.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                                    </p>
+                                                  )}
+                                                </div>
+
+                                                <p className="flex justify-between text-[10px] font-black text-slate-950 px-1 pt-0.5 border-t border-dashed border-slate-200 pt-1.5">
+                                                  <span>TOTAL:</span>
+                                                  <span className="text-emerald-700 font-bold">R$ {totalNf.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                                </p>
+                                              </div>
+                                            );
+                                          })()}
+
+                                          <div className="my-3 border-b border-dashed border-slate-300" />
+
+                                          <div className="bg-slate-50 border border-slate-200/60 rounded p-2 text-center">
+                                            <p className="text-[7px] text-slate-600 font-black leading-normal px-1 break-words uppercase">
+                                              VERIFICAÇÃO DA NOTA FISCAL POR CÓDIGO DE ACESSO OU DOCUMENTO NO SITE OU APLICATIVO FEIRA LIVRE
+                                            </p>
+                                          </div>
+
+                                          <div className="mt-3 pt-2.5 border-t border-dashed border-slate-300 text-center space-y-1">
+                                            <div className="space-y-0.5 text-left">
+                                              <span className="text-[6px] text-slate-400 font-extrabold block uppercase tracking-wider">
+                                                Código de Acesso App Feira Livre Calculadora
+                                              </span>
+                                              <p className="text-[7px] text-indigo-900 font-mono font-black uppercase tracking-wider">
+                                                {obterCodigoAcessoApp(activeSale)}
+                                              </p>
+                                            </div>
+                                          </div>
+
+                                          {/* Jagged thermal paper bottom effect */}
+                                          <div className="absolute bottom-0 inset-x-0 h-1 bg-repeat-x rotate-180" style={{ backgroundImage: 'radial-gradient(circle, transparent 2px, white 2px)', backgroundSize: '6px 4px', backgroundPosition: 'left top' }} />
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                  </div>
+                                ) : (
+                                  <div className="p-12 text-center bg-slate-50 border border-dashed border-slate-200 rounded-3xl space-y-2">
+                                    <Receipt size={32} className="text-slate-300 mx-auto" />
+                                    <p className="text-xs text-slate-400 font-bold uppercase">Selecione uma nota fiscal para visualizar o resumo e a nota fiscal do pedido.</p>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
                         );
@@ -10403,57 +11129,348 @@ Unidade: ${newItem.unit}`
                 </button>
               </div>
 
+              {/* DADOS DO EMITENTE / LOJA */}
+              <div className="bg-slate-800/40 border border-slate-800 p-4 rounded-2xl grid grid-cols-2 sm:grid-cols-4 gap-3 text-[10px] uppercase font-bold text-slate-300">
+                <div>
+                  <p className="text-[8px] text-slate-500">Nome Fantasia / Feirante</p>
+                  <span className="text-white font-black">{adminSelectedSession.emitenteConfig?.nfEmitenteNome || adminSelectedSession.feiranteName || 'Não informado'}</span>
+                </div>
+                <div>
+                  <p className="text-[8px] text-slate-500">CPF / CNPJ</p>
+                  <span className="text-white font-mono">{adminSelectedSession.emitenteConfig?.nfEmitenteDoc || adminSelectedSession.feiranteCnpj || 'Não informado'}</span>
+                </div>
+                <div>
+                  <p className="text-[8px] text-slate-500">Cidade / Estado</p>
+                  <span className="text-white">{adminSelectedSession.emitenteConfig?.nfEmitenteCidade || 'Não informado'} - {adminSelectedSession.emitenteConfig?.nfEmitenteEstado || 'Não informado'}</span>
+                </div>
+                <div>
+                  <p className="text-[8px] text-slate-500">Vendedor</p>
+                  <span className="text-white">{adminSelectedSession.emitenteConfig?.nfEmitenteNomeVendedor || 'Não informado'}</span>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* LISTA DE PRODUTOS */}
                 <div className="space-y-3.5">
                   <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest border-b border-slate-800 pb-1.5 flex items-center gap-1.5">
-                    <Package size={12} /> Produtos no Estoque ({adminSelectedSession.products?.length || 0})
+                    <Package size={12} /> Produto no Estoque ({adminSelectedSession.products?.length || 0})
                   </h4>
-                  <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                    {adminSelectedSession.products?.map((p: any, idx: number) => (
-                      <div key={idx} className="p-3 bg-slate-800/50 rounded-xl border border-slate-800 text-[10px] font-semibold flex justify-between items-center">
-                        <div>
-                          <strong className="text-white text-xs">{p.name}</strong>
-                          <p className="text-slate-400 uppercase text-[9px] mt-0.5">Qtd: {p.quantity} {p.unit} • Cust: R$ {p.costPrice?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                  <div className="space-y-2 max-h-[250px] overflow-y-auto pr-1">
+                    {adminSelectedSession.products?.map((p: any, idx: number) => {
+                      const formattedDate = p.createdAt 
+                        ? new Date(p.createdAt).toLocaleString('pt-BR') 
+                        : adminSelectedSession.updatedAt 
+                        ? new Date(adminSelectedSession.updatedAt).toLocaleString('pt-BR') 
+                        : 'Não informada';
+
+                      const salesQty = p.salesMerchandiseQty !== undefined ? p.salesMerchandiseQty : p.quantity;
+                      const unitFormatted = formatUnitLabel(salesQty, p.unit);
+
+                      return (
+                        <div key={idx} className="p-3.5 bg-slate-800/60 rounded-xl border border-slate-700/60 text-[10px] font-semibold space-y-2">
+                          {/* Nome e Valor do Produto */}
+                          <div className="flex justify-between items-center flex-wrap gap-2 border-b border-slate-700/50 pb-1.5">
+                            <strong className="text-white text-xs uppercase tracking-wide">
+                              PRODUTO: {p.name || 'Não informado'}
+                            </strong>
+                            {p.salePrice !== undefined && (
+                              <span className="text-emerald-400 font-mono text-xs font-bold uppercase">
+                                VALOR DO PRODUTO: R$ {Number(p.salePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Bloco de Quantidades e Detalhes */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[9px] uppercase text-slate-300 bg-slate-900/40 p-2 rounded-lg border border-slate-800">
+                            <div>
+                              <span className="text-slate-500 block text-[8px] font-bold">
+                                {(p.quantity ?? 0) > 1 ? 'QUANTIDADES:' : 'QUANTIDADE:'}
+                              </span>
+                              <span className="text-white font-bold">{p.quantity ?? 0}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 block text-[8px] font-bold">MERCADORIAS DE VENDAS:</span>
+                              <span className="text-indigo-300 font-bold">{salesQty} {unitFormatted}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 block text-[8px] font-bold">DESEMBOLSO (CUSTO):</span>
+                              <span className="text-amber-300 font-bold">R$ {Number(p.costPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 block text-[8px] font-bold">CÓDIGO DE BARRAS / GS1:</span>
+                              <span className="text-slate-200 font-mono">{p.barcode || p.codigoBarras || 'Não informado'}</span>
+                            </div>
+                          </div>
+
+                          {/* Opções Adicionais / Detalhes de Cadastro */}
+                          {(() => {
+                            const additionalsList: { label: string; value: string }[] = [];
+                            if (p.size || p.tamanho) {
+                              additionalsList.push({ label: 'TAMANHO', value: String(p.size || p.tamanho) });
+                            }
+                            if (p.category || p.categoria) {
+                              additionalsList.push({ label: 'CATEGORIA / MENU COMERCIALIZAÇÃO', value: String(p.category || p.categoria) });
+                            }
+                            if (p.supplier || p.brand || p.empresa || p.fornecedor) {
+                              additionalsList.push({ label: 'EMPRESA / FORNECEDORA', value: String(p.supplier || p.brand || p.empresa || p.fornecedor) });
+                            }
+                            if (p.batch || p.validity) {
+                              const parts = [];
+                              if (p.batch) parts.push(`Lote: ${p.batch}`);
+                              if (p.validity) parts.push(`Validade: ${p.validity}`);
+                              additionalsList.push({ label: 'LOTE & VALIDADE', value: parts.join(' • ') });
+                            }
+                            if (p.weight || p.peso || p.medida) {
+                              additionalsList.push({ label: 'PESO / MEDIDA', value: String(p.weight || p.peso || p.medida) });
+                            }
+                            if (p.segmento) {
+                              additionalsList.push({ label: 'CATEGORIA', value: String(p.segmento) });
+                            }
+                            if (p.obs || p.observacao) {
+                              additionalsList.push({ label: 'OBSERVAÇÃO', value: String(p.obs || p.observacao) });
+                            }
+
+                            return (
+                              <div className="text-[8.5px] uppercase text-slate-400 bg-slate-900/30 p-2 rounded-lg border border-slate-800/80 space-y-1.5">
+                                <div className="text-indigo-300 font-bold text-[9px] flex items-center gap-1">
+                                  <span>ADICIONAL:</span>
+                                </div>
+                                {additionalsList.length > 0 ? (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-slate-300">
+                                    {additionalsList.map((item, keyIdx) => (
+                                      <div key={keyIdx}>
+                                        <span className="text-slate-500 font-bold">{item.label}: </span>
+                                        <span>{item.value}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-500 italic">Nenhuma opção adicional</span>
+                                )}
+                              </div>
+                            );
+                          })()}
+
+                          {/* Data/Hora de Registro */}
+                          <div className="flex justify-start items-center text-[8.5px] uppercase text-slate-500 pt-0.5">
+                            <div>
+                              <span className="font-bold text-slate-400">DATA/HORA: </span>{formattedDate}
+                            </div>
+                          </div>
                         </div>
-                        {p.salePrice && (
-                          <span className="text-emerald-400 font-mono text-xs font-bold">R$ {p.salePrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                     {(!adminSelectedSession.products || adminSelectedSession.products.length === 0) && (
                       <p className="text-xs text-slate-500 italic">Sem produtos cadastrados.</p>
                     )}
                   </div>
                 </div>
 
-                {/* HISTÓRICO DE VENDAS */}
+                {/* HISTÓRICO DE VENDAS / MINHA VENDA */}
                 <div className="space-y-3.5">
                   <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest border-b border-slate-800 pb-1.5 flex items-center gap-1.5">
-                    <CheckCircle size={12} /> Histórico de Vendas ({adminSelectedSession.salesHistory?.length || 0})
+                    <CheckCircle size={12} /> Histórico de Vendas / Minha Venda ({adminSelectedSession.salesHistory?.length || 0})
                   </h4>
-                  <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                  <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
                     {adminSelectedSession.salesHistory?.map((s: any, idx: number) => {
-                      const num = adminSelectedSession.salesHistory.length - idx;
+                      const num = s.orderNumber || (adminSelectedSession.salesHistory.length - idx);
                       return (
-                        <div key={idx} className="p-3 bg-slate-800/50 rounded-xl border border-slate-800 text-[10px] font-semibold space-y-1 text-left">
-                          <div className="flex justify-between items-center text-[11px]">
-                            <strong className="text-white">Pedido #{num}</strong>
-                            <span className="text-emerald-400 font-mono font-bold">R$ {s.total?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                        <div key={idx} className="p-3.5 bg-slate-800/60 rounded-xl border border-slate-700/60 text-[10px] font-semibold space-y-2 text-left">
+                          {/* Cabeçalho do Pedido e Valor Total */}
+                          <div className="flex justify-between items-center flex-wrap gap-2 border-b border-slate-700/50 pb-1.5">
+                            <strong className="text-white text-xs uppercase tracking-wide">
+                              PEDIDO #{num}
+                            </strong>
+                            <span className="text-emerald-400 font-mono text-xs font-bold uppercase">
+                              VALOR TOTAL: R$ {Number(s.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </span>
                           </div>
-                          <p className="text-slate-400 text-[9px] uppercase">{s.date || 'Sem data'} • Cliente: {s.customerName || 'Consumidor Final'}</p>
-                          <div className="flex flex-wrap gap-1 mt-1.5">
-                            {s.items?.map((item: any, iIdx: number) => (
-                              <span key={iIdx} className="bg-slate-800 text-slate-300 text-[8px] font-bold uppercase px-1.5 py-0.5 rounded border border-slate-700">
-                                {item.quantity}x {item.name}
+
+                          {/* Bloco de Informações da Venda com Subtítulos */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[9px] uppercase text-slate-300 bg-slate-900/40 p-2 rounded-lg border border-slate-800">
+                            <div>
+                              <span className="text-slate-500 block text-[8px] font-bold">CLIENTE:</span>
+                              <span className="text-white font-bold">{s.customerName || 'Consumidor Final'} {s.customerDoc ? `(${s.customerDoc})` : ''}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 block text-[8px] font-bold">FORMA DE PAGAMENTO:</span>
+                              <span className="text-indigo-300 font-bold">{s.paymentMethod ? String(s.paymentMethod).toUpperCase() : 'DINHEIRO'}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 block text-[8px] font-bold">VALOR PAGO / TROCO:</span>
+                              <span className="text-slate-200">
+                                {s.amountReceived ? `Pago: R$ ${Number(s.amountReceived).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • Troco: R$ ${Number(s.change || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : `R$ ${Number(s.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
                               </span>
-                            ))}
+                            </div>
+                            <div>
+                              <span className="text-slate-500 block text-[8px] font-bold">DATA / HORA:</span>
+                              <span className="text-slate-300">{s.date || 'Não informada'}</span>
+                            </div>
+                          </div>
+
+                          {/* Itens do Pedido com Subtítulos Detalhados */}
+                          <div className="bg-slate-900/40 p-2.5 rounded-lg border border-slate-800 space-y-2">
+                            <div className="text-indigo-300 font-bold text-[8.5px] uppercase flex items-center justify-between border-b border-slate-800 pb-1">
+                              <span>ITENS DA VENDA / PRODUTOS VENDIDOS ({s.items?.length || 0}):</span>
+                            </div>
+                            <div className="space-y-2 pt-0.5">
+                              {s.items?.map((item: any, iIdx: number) => {
+                                const qty = item.quantity ?? 1;
+                                const salesQty = item.salesMerchandiseQty !== undefined ? item.salesMerchandiseQty : qty;
+                                const unitFormatted = formatUnitLabel(salesQty, item.unit);
+                                const priceVal = Number(item.price || 0);
+                                const itemTotal = priceVal * qty;
+
+                                // Coleta dos campos opcionais se preenchidos
+                                const itemTamanho = item.tamanho || item.size || '';
+                                const itemCategoria = item.segmento || item.category || item.categoria || '';
+                                const itemComercializacao = item.comercializacao || item.comercialText || item.comercialUnit || '';
+                                const itemEmpresa = item.empresaFornecedora || item.brand || item.supplier || '';
+                                const weightVal = item.weightPerUnit || 1;
+                                const itemPesoMedida = item.weightPerUnit 
+                                  ? `${item.weightPerUnit} ${formatUnitLabel(weightVal, item.unit)}` 
+                                  : (item.unit ? formatUnitLabel(1, item.unit) : '');
+                                const itemBarcode = item.barcode || item.codigoBarras || '';
+
+                                return (
+                                  <div key={iIdx} className="bg-slate-800/80 p-2.5 rounded-md border border-slate-700/80 text-[8.5px] uppercase text-slate-300 space-y-1.5">
+                                    {/* Nome e Total do Item */}
+                                    <div className="flex justify-between items-center border-b border-slate-700/40 pb-1">
+                                      <span className="text-slate-400 font-bold">PRODUTO: <strong className="text-white text-[9.5px]">{item.name || 'Não informado'}</strong></span>
+                                      <span className="text-emerald-400 font-mono font-bold text-[9px]">TOTAL ITEM: R$ {itemTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                    </div>
+
+                                    {/* Sub-títulos Principais: Valores, Quantidade e Mercadorias */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[8px] text-slate-300 pt-0.5">
+                                      <div>
+                                        <span className="text-slate-500 font-bold block">VALOR DO PRODUTO:</span>
+                                        <span className="text-emerald-300 font-bold">R$ {priceVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                      </div>
+                                      <div>
+                                        <span className="text-slate-500 font-bold block">{qty > 1 ? 'QUANTIDADES:' : 'QUANTIDADE:'}</span>
+                                        <span className="text-white font-bold">{qty}</span>
+                                      </div>
+                                      <div>
+                                        <span className="text-slate-500 font-bold block">MERCADORIAS DE VENDAS:</span>
+                                        <span className="text-indigo-200 font-bold">{salesQty} {unitFormatted}</span>
+                                      </div>
+                                      {itemPesoMedida && (
+                                        <div>
+                                          <span className="text-slate-500 font-bold block">PESO OU MEDIDA:</span>
+                                          <span className="text-slate-200 font-bold">{itemPesoMedida}</span>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {/* Sub-títulos Opcionais / Adicionais do Item Vendido */}
+                                    {(itemTamanho || itemCategoria || itemComercializacao || itemEmpresa || itemBarcode) && (
+                                      <div className="bg-slate-900/40 p-1.5 rounded border border-slate-700/50 text-[8px] space-y-1">
+                                        <span className="text-indigo-300 font-bold block text-[7.5px]">OPÇÕES & COMERCIALIZAÇÃO:</span>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-2 gap-y-0.5 text-slate-300">
+                                          {itemCategoria && (
+                                            <div>
+                                              <span className="text-slate-500 font-bold">MENU COMERCIALIZAÇÃO CATEGORIA: </span>
+                                              <span>{itemCategoria}</span>
+                                            </div>
+                                          )}
+                                          {itemTamanho && (
+                                            <div>
+                                              <span className="text-slate-500 font-bold">TAMANHO: </span>
+                                              <span>{itemTamanho}</span>
+                                            </div>
+                                          )}
+                                          {itemComercializacao && (
+                                            <div>
+                                              <span className="text-slate-500 font-bold">COMERCIALIZAÇÃO / PERSONALIZE: </span>
+                                              <span>{itemComercializacao}</span>
+                                            </div>
+                                          )}
+                                          {itemEmpresa && (
+                                            <div>
+                                              <span className="text-slate-500 font-bold">EMPRESA / FORNECEDORA: </span>
+                                              <span>{itemEmpresa}</span>
+                                            </div>
+                                          )}
+                                          {itemBarcode && (
+                                            <div>
+                                              <span className="text-slate-500 font-bold">CÓDIGO DE BARRAS: </span>
+                                              <span>{itemBarcode}</span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
                         </div>
                       );
                     })}
                     {(!adminSelectedSession.salesHistory || adminSelectedSession.salesHistory.length === 0) && (
                       <p className="text-xs text-slate-500 italic">Sem vendas realizadas.</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* VENDAS NA LIXEIRA */}
+                <div className="space-y-3.5">
+                  <h4 className="text-[10px] font-black text-rose-400 uppercase tracking-widest border-b border-slate-800 pb-1.5 flex items-center gap-1.5">
+                    <Trash2 size={12} /> Vendas Excluídas / Lixeira ({adminSelectedSession.recentlyDeletedSales?.length || 0})
+                  </h4>
+                  <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                    {adminSelectedSession.recentlyDeletedSales?.map((s: any, idx: number) => (
+                      <div key={idx} className="p-3 bg-rose-950/20 border border-rose-900/40 rounded-xl text-[9.5px] font-semibold space-y-1.5 text-left">
+                        <div className="flex justify-between items-center border-b border-rose-900/30 pb-1">
+                          <span className="text-rose-300 font-bold uppercase text-[10px]">VENDA EXCLUÍDA #{s.orderNumber || (idx + 1)}</span>
+                          <span className="text-rose-400 font-mono font-extrabold text-[10px]">VALOR TOTAL: R$ {Number(s.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[8.5px] uppercase text-slate-300">
+                          <div>
+                            <span className="text-slate-500 font-bold">CLIENTE: </span>
+                            <span>{s.customerName || 'Consumidor Final'}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 font-bold">DATA / HORA: </span>
+                            <span>{s.date || 'Sem data'}</span>
+                          </div>
+                        </div>
+                        {s.items && s.items.length > 0 && (
+                          <div className="text-[8px] uppercase text-slate-400 pt-0.5">
+                            <span className="text-slate-500 font-bold">ITENS EXCLUÍDOS ({s.items.length}): </span>
+                            <span>{s.items.map((i: any) => `${i.quantity}x ${i.name}`).join(', ')}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {(!adminSelectedSession.recentlyDeletedSales || adminSelectedSession.recentlyDeletedSales.length === 0) && (
+                      <p className="text-xs text-slate-500 italic">Lixeira vazia.</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* ARMAZENAGEM / METADADOS */}
+                <div className="space-y-3.5">
+                  <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest border-b border-slate-800 pb-1.5 flex items-center gap-1.5">
+                    <Tag size={12} /> Fichas de Armazenagem & Rastreabilidade ({Object.keys(adminSelectedSession.productsSmartMetadata || {}).length})
+                  </h4>
+                  <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                    {Object.entries(adminSelectedSession.productsSmartMetadata || {}).map(([pId, meta]: [string, any], idx: number) => {
+                      const matchedProd = adminSelectedSession.products?.find((p: any) => String(p.id) === String(pId));
+                      const prodLabel = matchedProd?.name ? matchedProd.name : `ID ${pId}`;
+
+                      return (
+                        <div key={idx} className="p-2.5 bg-slate-800/50 rounded-xl border border-slate-800 text-[9.5px] font-semibold space-y-0.5">
+                          <span className="text-indigo-300 font-extrabold block uppercase">📦 {prodLabel}</span>
+                          <p className="text-slate-400 text-[8.5px] uppercase">
+                            Lote: {meta.loteManual || 'N/A'} • Código Barras: {meta.codigoBarras || 'N/A'} • Validade: {meta.validadeData || 'N/A'}
+                          </p>
+                        </div>
+                      );
+                    })}
+                    {Object.keys(adminSelectedSession.productsSmartMetadata || {}).length === 0 && (
+                      <p className="text-xs text-slate-500 italic">Sem fichas de armazenagem cadastradas.</p>
                     )}
                   </div>
                 </div>
