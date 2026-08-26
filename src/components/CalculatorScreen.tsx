@@ -62,47 +62,41 @@ function replaceOklchInString(str: string): string {
   return result;
 }
 
-const SEEDED_PRODUCTS = [
-  "Tomate", "Batata", "Cebola", "Cenoura", "Alface", 
-  "Banana", "Manga", "Laranja", "Maçã", "Chuchu", 
-  "Abobrinha", "Pimentão", "Limão", "Melancia", "Abacaxi",
-  "Couve", "Brócolis", "Cheiro Verde", "Mamão", "Uva",
-  "Ovo", "Mandioca", "Inhame"
-];
+const SEEDED_PRODUCTS: string[] = [];
 
 const SEGM_OPTIONS = [
-  "Alimentação Pronta e Lanches",
-  "Antiguidades, Cultura e Lazer.",
-  "Aquarismo e Pequenos Animais",
-  "Armarinhos, Tecidos e Artesanato.",
-  "Brinquedo Infantil",
-  "Carnes, Peixes e Embutidos.",
-  "Conservas, Licores.",
-  "Combustíveis e Acendimento Tradicional",
-  "Cordoaria e Amarração Profissional",
-  "Cosméticos, Perfumaria e Bem-Estar.",
-  "Economia Circular e Sucata",
-  "Eletrônicos, Mídias, Objetos Eletrônicos.",
-  "Embalagens e Descartáveis",
-  "Entretenimento de Rua e Arte Urbana",
-  "Frutas Frescas",
-  "Laticínios e Ovos",
-  "Legumes, Verduras, Ervas e Raízes.",
-  "Mercearia, Grãos e Temperos.",
-  "Misticismo, Religiosidade e Artigos de Fé.",
-  "Mobilidade Urbana",
-  "Papelaria, Escritório, Escolar.",
-  "Plantas e Jardinagem",
-  "Produtos Artesanais",
-  "Produtos Químicos de Limpeza",
-  "Produtos Sazonais e Festivos",
-  "Produtos para Pets e Agropecuária",
-  "Saúde Popular e Ortopedia Básica",
-  "Selaria e Artigos de Couro",
-  "Serviços Rápidos e Logística de Apoio",
-  "Utensílios de Cozinha",
-  "Utilidades para Construção e Pequenos Reparos",
-  "Vestuário, Acessórios e Conveniência."
+  "01. Alimentação Pronta e Lanches",
+  "02. Antiguidades, Cultura e Lazer.",
+  "03. Aquarismo e Pequenos Animais",
+  "04. Armarinhos, Tecidos e Artesanato.",
+  "05. Brinquedo Infantil",
+  "06. Carnes, Peixes e Embutidos.",
+  "07. Conservas, Licores.",
+  "08. Combustíveis e Acendimento Tradicional",
+  "09. Cordoaria e Amarração Profissional",
+  "10. Cosméticos, Perfumaria e Bem-Estar.",
+  "11. Economia Circular e Sucata",
+  "12. Eletrônicos, Mídias, Objetos Eletrônicos.",
+  "13. Embalagens e Descartáveis",
+  "14. Entretenimento de Rua e Arte Urbana",
+  "15. Frutas Frescas",
+  "16. Laticínios e Ovos",
+  "17. Legumes, Verduras, Ervas e Raízes.",
+  "18. Mercearia, Grãos e Temperos.",
+  "19. Misticismo, Religiosidade e Artigos de Fé.",
+  "20. Mobilidade Urbana",
+  "21. Papelaria, Escritório, Escolar.",
+  "22. Plantas e Jardinagem",
+  "23. Produtos Artesanais",
+  "24. Produtos Químicos de Limpeza",
+  "25. Produtos Sazonais e Festivos",
+  "26. Produtos para Pets e Agropecuária",
+  "27. Saúde Popular e Ortopedia Básica",
+  "28. Selaria e Artigos de Couro",
+  "29. Serviços Rápidos e Logística de Apoio",
+  "30. Utensílios de Cozinha",
+  "31. Utilidades para Construção e Pequenos Reparos",
+  "32. Vestuário, Acessórios e Conveniência."
 ];
 
 const CalculatorScreen = ({
@@ -191,6 +185,7 @@ const CalculatorScreen = ({
   const [nfEmitenteEstado, setNfEmitenteEstado] = useState(() => localStorage.getItem('nfEmitenteEstado') || 'SP');
   const [syncSubTab, setSyncSubTab] = useState<'sync' | 'avaliacao' | 'relatorio'>('sync');
   const [syncSelectedProductId, setSyncSelectedProductId] = useState<string | null>(null);
+  const [activeEtiquetaDrawerProduct, setActiveEtiquetaDrawerProduct] = useState<any | null>(null);
   const [syncSearchProduct, setSyncSearchProduct] = useState('');
   const [syncSearchPrice, setSyncSearchPrice] = useState('');
   const [syncSearchDate, setSyncSearchDate] = useState('');
@@ -818,118 +813,43 @@ const CalculatorScreen = ({
       const savedRecent = localStorage.getItem('feiralivre_recent_products');
       if (savedRecent) {
         const parsed = JSON.parse(savedRecent);
-        setRecentProductNames(Array.isArray(parsed) ? parsed.filter(Boolean) : SEEDED_PRODUCTS);
+        setRecentProductNames(Array.isArray(parsed) ? parsed.filter(Boolean) : []);
       } else {
-        setRecentProductNames(SEEDED_PRODUCTS);
+        setRecentProductNames([]);
       }
 
       const savedProducts = localStorage.getItem('feiralivre_products');
       let currentProducts: any[] = [];
       if (savedProducts) {
         const parsed = JSON.parse(savedProducts);
-        currentProducts = Array.isArray(parsed) ? parsed.filter(p => p && p.name && p.id !== '1' && p.id !== '2' && p.id !== '3' && p.id !== '4') : [];
-      } else {
-        // Inicializar com alguns produtos demo incríveis para a Central de Rastreabilidade & Leitor
-        currentProducts = [
-          {
-            id: 'demo-prod-1',
-            name: 'Tomate Italiano Selecionado',
-            quantity: 120,
-            unit: 'kg',
-            weightPerUnit: 1.0,
-            costPrice: 4.50,
-            salePrice: 7.90,
-            createdAt: new Date().toISOString()
-          },
-          {
-            id: 'demo-prod-2',
-            name: 'Melancia Graúda Híbrida',
-            quantity: 25,
-            unit: 'unit',
-            weightPerUnit: 8.45,
-            costPrice: 12.00,
-            salePrice: 22.00,
-            createdAt: new Date().toISOString()
-          },
-          {
-            id: 'demo-prod-3',
-            name: 'Queijo Minas Frescal Artesanal',
-            quantity: 45,
-            unit: 'unit',
-            weightPerUnit: 0.50,
-            costPrice: 14.00,
-            salePrice: 24.50,
-            createdAt: new Date().toISOString()
-          }
-        ];
+        currentProducts = Array.isArray(parsed) ? parsed.filter(p => p && p.name && !String(p.id).toLowerCase().includes('demo') && !String(p.name).toLowerCase().includes('demo')) : [];
         localStorage.setItem('feiralivre_products', JSON.stringify(currentProducts));
+      } else {
+        currentProducts = [];
+        localStorage.setItem('feiralivre_products', JSON.stringify([]));
       }
       setProducts(currentProducts);
 
       // Carregar Metadados de Rastreabilidade Inteligente
       const savedMetadata = localStorage.getItem('feiralivre_products_smart_metadata');
       if (savedMetadata) {
-        setProductsSmartMetadata(JSON.parse(savedMetadata));
+        try {
+          const parsedMeta = JSON.parse(savedMetadata);
+          // Filtrar chaves de demo
+          const cleanedMeta: Record<string, any> = {};
+          Object.keys(parsedMeta || {}).forEach(k => {
+            if (!k.toLowerCase().includes('demo') && !k.startsWith('demo-')) {
+              cleanedMeta[k] = parsedMeta[k];
+            }
+          });
+          setProductsSmartMetadata(cleanedMeta);
+          localStorage.setItem('feiralivre_products_smart_metadata', JSON.stringify(cleanedMeta));
+        } catch {
+          setProductsSmartMetadata({});
+        }
       } else {
-        // Metadados iniciais lindos para os produtos demo
-        const initialMetadata: Record<string, any> = {
-          'demo-prod-1': {
-            id: 'demo-prod-1',
-            productName: 'Tomate Italiano Selecionado',
-            marca: 'Sabor do Campo',
-            categoria: 'Legumes, Verduras, Ervas e Raízes.',
-            fotoPrincipal: 'https://images.unsplash.com/photo-1595855759920-86582396756a?auto=format&fit=crop&w=300&q=80',
-            fotosExtras: [],
-            codigoGS1: '7891020304050',
-            codigoInterno: 'TOM-ITA-01',
-            peso: 1.250,
-            validade: '2026-07-25',
-            lote: 'L-TOM-0726A',
-            fornecedor: 'Fazenda Sol Nascente Ltda',
-            origem: 'Produtor Local - Mogi das Cruzes / SP',
-            situacao: 'Aprovado',
-            observacoes: 'Tomates tipo exportação com classificação AAA. Conservar em local fresco e arejado.',
-            createdAt: new Date().toISOString()
-          },
-          'demo-prod-2': {
-            id: 'demo-prod-2',
-            productName: 'Melancia Graúda Híbrida',
-            marca: 'Frutas Nobres',
-            categoria: 'Frutas Frescas',
-            fotoPrincipal: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=300&q=80',
-            fotosExtras: [],
-            codigoGS1: '7892030405060',
-            codigoInterno: 'MEL-HYB-02',
-            peso: 8.450,
-            validade: '2026-08-05',
-            lote: 'L-MEL-08B',
-            fornecedor: 'Hortícola Vale Verde',
-            origem: 'Distribuidor Central - Pavilhão M-3 CEAGESP',
-            situacao: 'Em Análise',
-            observacoes: 'Melancias graúdas de polpa firme e doce. Transportadas e armazenadas em paletes secos e suspensos.',
-            createdAt: new Date().toISOString()
-          },
-          'demo-prod-3': {
-            id: 'demo-prod-3',
-            productName: 'Queijo Minas Frescal Artesanal',
-            marca: 'Serra da Canastra',
-            categoria: 'Laticínios e Ovos',
-            fotoPrincipal: 'https://images.unsplash.com/photo-1528750901443-e9c17796aa4a?auto=format&fit=crop&w=300&q=80',
-            fotosExtras: [],
-            codigoGS1: '7893040506070',
-            codigoInterno: 'QJO-MIN-03',
-            peso: 0.500,
-            validade: '2026-07-18',
-            lote: 'L-QJO-0718',
-            fornecedor: 'Laticínios Santo Antônio',
-            origem: 'MG - São Roque de Minas (Artesanal)',
-            situacao: 'Quarentena',
-            observacoes: 'Queijo artesanal produzido com leite cru. Manter estritamente refrigerado entre 2°C e 8°C para conservação ideal.',
-            createdAt: new Date().toISOString()
-          }
-        };
-        setProductsSmartMetadata(initialMetadata);
-        localStorage.setItem('feiralivre_products_smart_metadata', JSON.stringify(initialMetadata));
+        setProductsSmartMetadata({});
+        localStorage.setItem('feiralivre_products_smart_metadata', JSON.stringify({}));
       }
     } catch (e) {
       console.error("Erro ao carregar dados do localStorage", e);
@@ -3610,7 +3530,7 @@ Unidade: ${newItem.unit}`
                         <div className="space-y-1">
                           <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Menu Comercialização</label>
                           <select
-                            id="demo-comercial-unit"
+                            id="comercial-unit-select"
                             value={comercialUnit}
                             onChange={(e) => setComercialUnit(e.target.value)}
                             className="w-full p-4 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-bold text-sm text-slate-700 shadow-sm focus:border-emerald-500 transition-colors"
@@ -3627,7 +3547,7 @@ Unidade: ${newItem.unit}`
                         <div className="space-y-1">
                           <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Peso ou Medida</label>
                           <input
-                            id="demo-comercial-text"
+                            id="comercial-text-input"
                             type="text"
                             placeholder=""
                             value={comercialText}
@@ -3701,7 +3621,7 @@ Unidade: ${newItem.unit}`
                         <div className="space-y-1 max-w-sm">
                           <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1 block">Tamanho</label>
                           <select
-                            id="demo-tamanho-select"
+                            id="tamanho-select"
                             value={tamanho}
                             onChange={(e) => setTamanho(e.target.value)}
                             className="w-full p-4 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-bold text-sm text-slate-700 shadow-sm focus:border-emerald-500 transition-colors"
@@ -3716,7 +3636,7 @@ Unidade: ${newItem.unit}`
 
                       {comercialUnit && (
                         <p className="text-[9px] text-slate-400 italic font-medium ml-1">
-                          Será demonstrado como: <span className="font-bold text-slate-600">
+                          Exibição no produto: <span className="font-bold text-slate-600">
                             {formatarComercializacao(comercialUnit, comercialText)}
                           </span>
                         </p>
@@ -4202,18 +4122,6 @@ Unidade: ${newItem.unit}`
                   />
                 </div>
 
-                {/* Quantidade de Mercadorias de Vendas */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">ESTOQUE DE MERCADORIAS DE VENDAS</label>
-                  <input
-                    type="number"
-                    placeholder="0"
-                    value={productFormSalesMerchandiseQty === 0 ? '' : productFormSalesMerchandiseQty}
-                    onChange={(e) => setProductFormSalesMerchandiseQty(Number(e.target.value))}
-                    className="w-full py-3 px-4 bg-slate-50 border border-slate-200 rounded-xl font-sans font-semibold text-slate-800 focus:outline-none focus:border-emerald-500 focus:bg-white text-xs transition-colors"
-                  />
-                </div>
-
                 {/* Mercadoria de Vendas com ícones e abreviações em português */}
                 <div className="space-y-2">
                   <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1 block">MERCADORIAS DE VENDAS</label>
@@ -4239,6 +4147,18 @@ Unidade: ${newItem.unit}`
                       );
                     })}
                   </div>
+                </div>
+
+                {/* Peso/Medida (Quantidade de Mercadorias de Vendas) */}
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">PESO/MEDIDA</label>
+                  <input
+                    type="number"
+                    placeholder="0"
+                    value={productFormSalesMerchandiseQty === 0 ? '' : productFormSalesMerchandiseQty}
+                    onChange={(e) => setProductFormSalesMerchandiseQty(Number(e.target.value))}
+                    className="w-full py-3 px-4 bg-slate-50 border border-slate-200 rounded-xl font-sans font-semibold text-slate-800 focus:outline-none focus:border-emerald-500 focus:bg-white text-xs transition-colors"
+                  />
                 </div>
 
                 {/* Dinâmica de Comercialização Opcional */}
@@ -4536,8 +4456,10 @@ Unidade: ${newItem.unit}`
                           // eslint-disable-next-line @typescript-eslint/no-unused-vars
                           const isAvailable = metrics.remainingContent > 0;
                           const salesQty = p.salesMerchandiseQty !== undefined ? p.salesMerchandiseQty : 0;
+                          const isSalesQtyPlural = salesQty > 1;
                           const rawUnitLabel = formatUnitLabel(salesQty, p.unit || 'unit');
                           const unitLabelFormatted = rawUnitLabel.charAt(0).toUpperCase() + rawUnitLabel.slice(1);
+                          const mercadoriaLabel = isSalesQtyPlural ? "Mercadorias de Vendas" : "Mercadoria de Venda";
 
                           return (
                             <div key={p.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-sm transition-all gap-4">
@@ -4571,10 +4493,10 @@ Unidade: ${newItem.unit}`
                                     Desembolso: <span className="text-emerald-600 normal-case">R$ {(p.costPrice * p.quantity).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                                   </span>
                                   <span>
-                                    Mercadorias de Vendas: <span className="text-indigo-800 font-extrabold normal-case">{unitLabelFormatted}</span>
+                                    {mercadoriaLabel}: <span className="text-indigo-800 font-extrabold normal-case">{unitLabelFormatted}</span>
                                   </span>
                                   <span>
-                                    Estoque de Mercadorias de Vendas: <span className="text-indigo-800 font-extrabold normal-case">{salesQty}</span>
+                                    PESO/MEDIDA: <span className="text-indigo-800 font-extrabold normal-case">{salesQty}</span>
                                   </span>
                                   {p.empresaFornecedora && (
                                     <span className="sm:col-span-2">
@@ -4601,15 +4523,6 @@ Unidade: ${newItem.unit}`
                                     <span>
                                       Valor do Produto: <span className="text-emerald-700 font-extrabold normal-case">R$ {(p.salePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                                     </span>
-                                    {p.salePrice && p.salePrice > p.costPrice ? (() => {
-                                      const lucro = p.salePrice - p.costPrice;
-                                      const margem = (lucro / p.salePrice) * 100;
-                                      return (
-                                        <span>
-                                          Lucro Estimado: <span className="text-emerald-600 font-black normal-case">R$ {lucro.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ({margem.toFixed(1)}%)</span>
-                                        </span>
-                                      );
-                                    })() : null}
                                   </span>
                                 </div>
                               </div>
@@ -4699,205 +4612,197 @@ Unidade: ${newItem.unit}`
                 )}
               </div>
 
-              {stockEditProductId ? (
-                <div className="space-y-5">
-                  {/* Nome do Produto (Desabilitado) */}
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">PRODUTO SELECIONADO</label>
-                    <input
-                      type="text"
-                      disabled
-                      value={stockEditName}
-                      className="w-full py-3 px-4 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-slate-500 text-xs cursor-not-allowed"
-                    />
-                  </div>
-
-                  {/* Menu de Comercialização Categoria (Opcional) */}
-                  <div className="space-y-1.5 relative">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">CATEGORIA DO PRODUTO (MENU)</label>
-                      {stockEditCategory && (
-                        <button 
-                          type="button" 
-                          onClick={() => { setStockEditCategory(''); setStockFormSegmentoSearch(''); }}
-                          className="text-[9px] font-bold text-rose-500 hover:text-rose-700 transition"
-                        >
-                          Limpar
-                        </button>
-                      )}
+              {stockEditProductId ? (() => {
+                const selectedProduct = products.find(p => p.id === stockEditProductId);
+                return (
+                  <div className="space-y-5">
+                    {/* Editar na pág. do Produto (No topo acima de Produto Selecionado) */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const prodToEdit = products.find(p => p.id === stockEditProductId);
+                          if (prodToEdit) {
+                            startEditProduct(prodToEdit);
+                          }
+                          setActiveTab('products');
+                        }}
+                        className="text-[10px] font-black uppercase tracking-wider text-amber-600 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-3.5 py-1.5 rounded-xl transition-all cursor-pointer"
+                      >
+                        EDITAR NA PÁGINA DE PRODUTO
+                      </button>
                     </div>
-                    <div className="relative">
+
+                    {/* Nome do Produto (Desabilitado) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">PRODUTO SELECIONADO</label>
                       <input
                         type="text"
-                        placeholder="Pesquisar categoria..."
-                        value={showStockFormSegmentoDropdown ? stockFormSegmentoSearch : (stockEditCategory || "")}
-                        onFocus={() => {
-                          setShowStockFormSegmentoDropdown(true);
-                          setStockFormSegmentoSearch(stockEditCategory);
-                        }}
-                        onChange={(e) => {
-                          setStockFormSegmentoSearch(e.target.value);
-                        }}
-                        className="w-full py-3 px-4 bg-slate-50 border border-slate-200 rounded-xl font-sans font-semibold text-slate-800 focus:outline-none focus:border-emerald-500 focus:bg-white text-xs transition-colors"
+                        disabled
+                        value={stockEditName}
+                        className="w-full py-3 px-4 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-slate-500 text-xs cursor-not-allowed"
                       />
-                      <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                        <Search size={14} />
-                      </div>
                     </div>
 
-                    {showStockFormSegmentoDropdown && (
-                      <div className="absolute z-50 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
-                        <div className="p-1.5 px-3 border-b border-slate-100 font-bold text-[8px] text-slate-400 bg-slate-50">
-                          OPÇÕES DE CATEGORIA:
-                        </div>
-                        <div className="divide-y divide-slate-50">
-                          {SEGM_OPTIONS.filter((opt) => 
-                            opt.toLowerCase().includes(stockFormSegmentoSearch.toLowerCase())
-                          ).map((opt) => (
+                    {/* Menu de Comercialização Categoria (Bloqueado / Leitura) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">CATEGORIA DO PRODUTO (MENU)</label>
+                      <input
+                        type="text"
+                        disabled
+                        value={stockEditCategory || "Sem categoria"}
+                        className="w-full py-3 px-4 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-slate-500 text-xs cursor-not-allowed"
+                      />
+                    </div>
+
+                    {/* Preço de Desembolso (R$) (Bloqueado) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">PREÇO DE DESEMBOLSO (R$)</label>
+                      <input
+                        type="text"
+                        disabled
+                        value={`R$ ${(selectedProduct?.costPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                        className="w-full py-3 px-4 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-slate-500 text-xs cursor-not-allowed"
+                      />
+                    </div>
+
+                    {/* Valor do Produto (Bloqueado) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">VALOR DO PRODUTO</label>
+                      <input
+                        type="text"
+                        disabled
+                        value={`R$ ${(selectedProduct?.salePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                        className="w-full py-3 px-4 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-emerald-700 text-xs cursor-not-allowed"
+                      />
+                    </div>
+
+                    {/* Empresa / Fornecedora (Bloqueado) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">EMPRESA / FORNECEDORA</label>
+                      <input
+                        type="text"
+                        disabled
+                        value={selectedProduct?.empresaFornecedora || "Não informada"}
+                        className="w-full py-3 px-4 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-slate-500 text-xs cursor-not-allowed"
+                      />
+                    </div>
+
+                    {/* Tamanho Opcional (Bloqueado) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">TAMANHO OPCIONAL</label>
+                      <input
+                        type="text"
+                        disabled
+                        value={
+                          selectedProduct?.comercialText
+                            ? `${selectedProduct.comercialText} (${selectedProduct.comercialUnit || ''})`.trim()
+                            : (selectedProduct?.comercialUnit || selectedProduct?.tamanho || "Não informado")
+                        }
+                        className="w-full py-3 px-4 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-slate-500 text-xs cursor-not-allowed"
+                      />
+                    </div>
+
+                    {/* Quantidade do Produto (Bloqueado) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">
+                        {stockEditQuantity > 1 ? 'Quantidades' : 'Quantidade'}
+                      </label>
+                      <input
+                        type="number"
+                        disabled
+                        value={stockEditQuantity}
+                        className="w-full py-3 px-4 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-slate-500 text-xs cursor-not-allowed"
+                      />
+                    </div>
+
+                    {/* Mercadoria de Vendas com ícones e abreviações em português (Bloqueado) */}
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1 block">MERCADORIAS DE VENDAS</label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {UNITS.map((u) => {
+                          const Icon = u.icon;
+                          const isActive = stockEditUnit === u.id;
+                          return (
                             <button
-                              key={opt}
+                              key={u.id}
                               type="button"
-                              onClick={() => {
-                                  setStockEditCategory(opt);
-                                  setStockFormSegmentoSearch(opt);
-                                  setShowStockFormSegmentoDropdown(false);
-                              }}
-                              className="w-full text-left font-semibold text-[11px] text-slate-700 px-3 py-2 cursor-pointer hover:bg-emerald-50 hover:text-emerald-800 transition-colors flex items-center justify-between border-y-0 border-x-0 bg-transparent"
-                            >
-                              <span>{opt}</span>
-                              {stockEditCategory === opt && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                              disabled
+                              className={cn(
+                                "flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 transition-all duration-150 cursor-not-allowed",
+                                isActive
+                                  ? "border-emerald-500 bg-emerald-50/50 text-emerald-700 font-extrabold shadow-sm"
+                                  : "border-slate-100 bg-slate-100 text-slate-400 opacity-60"
                               )}
+                            >
+                              <Icon size={16} />
+                              <span className="text-[8px] font-black tracking-tight">{u.label}</span>
                             </button>
-                          ))}
-                          {SEGM_OPTIONS.filter((opt) => 
-                            opt.toLowerCase().includes(stockFormSegmentoSearch.toLowerCase())
-                          ).length === 0 && (
-                            <div className="p-3 text-center text-xs text-slate-400 italic">
-                              Nenhuma categoria encontrada...
-                            </div>
-                          )}
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Peso/Medida (Bloqueado) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">PESO/MEDIDA</label>
+                      <input
+                        type="number"
+                        disabled
+                        value={stockEditSalesMerchandiseQty}
+                        className="w-full py-3 px-4 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-slate-500 text-xs cursor-not-allowed"
+                      />
+                    </div>
+
+                    {/* Dinâmica de Comercialização Opcional (Bloqueado) */}
+                    <div className="space-y-3 pt-3 border-t border-slate-100">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Comercialização Opcional</span>
+                        <span className="text-[8px] bg-emerald-50 text-emerald-700 py-0.5 px-2 rounded-full font-bold uppercase">Personalize</span>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Menu Comercialização</label>
+                          <select
+                            disabled
+                            value={stockEditComercialUnit}
+                            className="w-full py-2.5 px-3 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-xs text-slate-500 cursor-not-allowed"
+                          >
+                            <option value="">Nenhuma opção selecionada</option>
+                            <option value="grama">Grama</option>
+                            <option value="quilo">Quilo</option>
+                            <option value="saco">Saco</option>
+                            <option value="unidade">Unidade</option>
+                            <option value="caixa">Caixa</option>
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Peso ou Medida</label>
+                          <input
+                            type="text"
+                            disabled
+                            value={stockEditComercialText}
+                            className="w-full py-2.5 px-3 bg-slate-100 border border-slate-200 rounded-xl font-sans font-bold text-slate-500 text-xs cursor-not-allowed"
+                          />
                         </div>
                       </div>
-                    )}
+                    </div>
 
-                    {showStockFormSegmentoDropdown && (
-                      <div 
-                        className="fixed inset-0 z-40 outline-none" 
-                        onClick={() => setShowStockFormSegmentoDropdown(false)}
-                      />
-                    )}
-                  </div>
-
-                  {/* Quantidade do Produto (Apenas Leitura no Ajuste de Estoque) */}
-                  <div className="space-y-1.5 bg-slate-50 border border-slate-200/60 rounded-2xl p-4">
-                    <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block mb-1">
-                      {stockEditQuantity > 1 ? 'Quantidades' : 'Quantidade'}
-                    </label>
-                    <div className="flex items-center justify-between">
-                      <span className="font-sans font-black text-slate-700 text-xs">
-                        {stockEditQuantity} {stockEditQuantity > 1 ? 'quantidades' : 'quantidade'}
-                      </span>
-                      <span className="text-[9px] font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-100">
-                        Editar na pág. do Produto
-                      </span>
+                    {/* Closing action */}
+                    <div className="flex flex-col gap-2 pt-4 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={cancelStockEdit}
+                        className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl font-bold text-xs uppercase tracking-widest transition-all cursor-pointer"
+                      >
+                        Fechar Visualização
+                      </button>
                     </div>
                   </div>
-
-                  {/* Quantidade de Mercadorias de Vendas */}
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">ESTOQUE DE MERCADORIAS DE VENDAS</label>
-                    <input
-                      type="number"
-                      placeholder="Ex: 10"
-                      value={stockEditSalesMerchandiseQty === 0 ? '' : stockEditSalesMerchandiseQty}
-                      onChange={(e) => setStockEditSalesMerchandiseQty(Number(e.target.value))}
-                      className="w-full py-3 px-4 bg-slate-50 border border-slate-200 rounded-xl font-sans font-bold text-slate-800 focus:outline-none focus:border-emerald-500 focus:bg-white text-xs transition-colors"
-                    />
-                  </div>
-
-                  {/* Mercadoria de Vendas com ícones e abreviações em português */}
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1 block">MERCADORIAS DE VENDAS</label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {UNITS.map((u) => {
-                        const Icon = u.icon;
-                        const isActive = stockEditUnit === u.id;
-                        return (
-                          <button
-                            key={u.id}
-                            type="button"
-                            onClick={() => setStockEditUnit(u.id as any)}
-                            className={cn(
-                              "flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 transition-all duration-150 cursor-pointer",
-                              isActive
-                                ? "border-emerald-500 bg-emerald-50/50 text-emerald-700 font-extrabold shadow-sm"
-                                : "border-slate-100 bg-slate-50 text-slate-400 opacity-75 hover:opacity-100"
-                            )}
-                          >
-                            <Icon size={16} />
-                            <span className="text-[8px] font-black tracking-tight">{u.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Dinâmica de Comercialização Opcional */}
-                  <div className="space-y-3 pt-3 border-t border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Comercialização Opcional</span>
-                      <span className="text-[8px] bg-emerald-50 text-emerald-700 py-0.5 px-2 rounded-full font-bold uppercase">Personalize</span>
-                    </div>
-                    
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Menu Comercialização</label>
-                        <select
-                          value={stockEditComercialUnit}
-                          onChange={(e) => setStockEditComercialUnit(e.target.value)}
-                          className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl font-sans font-semibold text-xs text-slate-750 focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors cursor-pointer"
-                        >
-                          <option value="">Nenhuma opção selecionada</option>
-                          <option value="grama">Grama</option>
-                          <option value="quilo">Quilo</option>
-                          <option value="saco">Saco</option>
-                          <option value="unidade">Unidade</option>
-                          <option value="caixa">Caixa</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Peso ou Medida</label>
-                        <input
-                          type="text"
-                          placeholder=""
-                          value={stockEditComercialText}
-                          onChange={(e) => setStockEditComercialText(e.target.value)}
-                          disabled={!stockEditComercialUnit}
-                          className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl font-sans font-semibold text-slate-800 focus:outline-none focus:border-emerald-500 focus:bg-white text-xs transition-colors disabled:opacity-50"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Saving buttons */}
-                  <div className="flex flex-col gap-2 pt-4 border-t border-slate-100">
-                    <button
-                      onClick={handleSaveStockEdit}
-                      className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex items-center justify-center gap-1.5"
-                    >
-                      <CheckCircle size={14} /> Salvar Estoque
-                    </button>
-                    <button
-                      onClick={cancelStockEdit}
-                      className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl font-bold text-xs uppercase tracking-widest transition-all"
-                    >
-                      Cancelar Edição
-                    </button>
-                  </div>
-                </div>
-              ) : (
+                );
+              })() : (
                 <div className="flex flex-col items-center text-center justify-center py-6 px-4 space-y-4">
                   <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center animate-pulse">
                     <Scale size={28} />
@@ -5024,122 +4929,175 @@ Unidade: ${newItem.unit}`
                       <div 
                         key={p.id} 
                         className={cn(
-                          "p-4 rounded-2xl border transition-all duration-250 flex items-center justify-between gap-4 shadow-sm",
+                          "p-4 rounded-2xl border transition-all duration-250 space-y-3 shadow-sm",
                           stockEditProductId === p.id 
                             ? "border-emerald-400 bg-emerald-50/20 ring-2 ring-emerald-100" 
                             : "border-slate-100 hover:border-slate-200/80 bg-slate-50/30"
                         )}
                       >
-                        <div className="space-y-2 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-sans font-black text-slate-800 text-xs tracking-tight">{p.name}</span>
-                            {p.segmento && (
-                              <span className="text-[8px] font-black tracking-wide text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-100/50 uppercase">
-                                {p.segmento}
-                              </span>
-                            )}
+                        {/* Header: Produto, Categoria e Detalhes do Produto Salvo */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1.5 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-sans font-black text-slate-800 text-sm tracking-tight">{p.name}</span>
+                              {p.segmento && (
+                                <span className="text-[8px] font-black tracking-wide text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60 uppercase">
+                                  {p.segmento}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Informações Salvas do Produto */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1 border-t border-slate-100/60 text-[11px]">
+                              {/* Preço de Desembolso */}
+                              <div className="bg-slate-50 border border-slate-100 rounded-lg p-2 flex flex-col justify-center">
+                                <span className="text-[8px] font-extrabold text-slate-400 uppercase tracking-widest block mb-0.5">Preço de Desembolso</span>
+                                <span className="font-bold text-slate-700 text-xs">
+                                  R$ {(p.costPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                  <span className="text-[9px] font-medium text-slate-400 ml-1">
+                                    (Total: R$ {((p.costPrice || 0) * (p.quantity || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
+                                  </span>
+                                </span>
+                              </div>
+
+                              {/* Valor do Produto */}
+                              <div className="bg-emerald-50/50 border border-emerald-100 rounded-lg p-2 flex flex-col justify-center">
+                                <span className="text-[8px] font-extrabold text-emerald-600 uppercase tracking-widest block mb-0.5">Valor do Produto</span>
+                                <span className="font-black text-emerald-700 text-xs">
+                                  R$ {(p.salePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </span>
+                              </div>
+
+                              {/* Empresa / Fornecedora */}
+                              <div className="bg-indigo-50/40 border border-indigo-100/80 rounded-lg p-2 flex flex-col justify-center">
+                                <span className="text-[8px] font-extrabold text-indigo-500 uppercase tracking-widest block mb-0.5">Empresa / Fornecedora</span>
+                                <span className="font-bold text-indigo-900 text-xs truncate">
+                                  {p.empresaFornecedora || 'Não informada'}
+                                </span>
+                              </div>
+
+                              {/* Tamanho / Comercialização Opcional (Se houver) */}
+                              {(p.comercialText || p.tamanho || p.comercialUnit) && (
+                                <div className="bg-amber-50/40 border border-amber-100/80 rounded-lg p-2 flex flex-col justify-center sm:col-span-2 lg:col-span-3">
+                                  <span className="text-[8px] font-extrabold text-amber-700 uppercase tracking-widest block mb-0.5">Tamanho Opcional / Comercialização</span>
+                                  <span className="font-bold text-amber-900 text-xs">
+                                    {p.comercialText ? `${p.comercialText} (${p.comercialUnit || ''})` : (p.tamanho || p.comercialUnit)}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
                           </div>
 
-                          {/* Inventory numbers row with Portuguese label specifications */}
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1.5 border-t border-slate-100/40">
-                            {/* Group: Adição */}
-                            <div className="space-y-1.5">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[9px] font-black tracking-widest text-slate-400 uppercase">Adição</span>
-                                <div className="h-[1px] bg-slate-100/80 flex-1"></div>
-                              </div>
-                              <div className="grid grid-cols-2 gap-1.5">
-                                {/* Quantidade Gray */}
-                                <div className="bg-slate-100/80 border border-slate-200/40 rounded-xl p-2 text-center flex flex-col justify-center min-h-[62px] transition-all">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">
-                                    {p.quantity > 1 ? 'Quantidades' : 'Quantidade'}
-                                  </span>
-                                  <span className="font-bold text-[10.5px] text-slate-600 block leading-tight">
-                                    {p.quantity} {p.quantity > 1 ? 'quantidades' : 'quantidade'}
-                                  </span>
-                                </div>
-
-                                {/* Sold count (rose) */}
-                                <div className="bg-rose-100/60 border border-rose-300/80 rounded-xl p-2 text-center flex flex-col justify-center min-h-[62px] transition-all">
-                                  <span className="text-[8px] font-bold text-rose-500 uppercase tracking-widest block mb-0.5">
-                                    {soldQtyUnit === 1 ? 'Vendido' : 'Vendidos'}
-                                  </span>
-                                  {m <= 0 ? (
-                                    <span className="font-bold text-[10.5px] text-rose-800 block leading-tight">
-                                      {soldQtyUnit} {soldQtyUnit === 1 ? 'quantidade' : 'quantidades'}
-                                    </span>
-                                  ) : (
-                                    <div className="flex flex-col items-center justify-center w-full">
-                                      <span className="font-bold text-[10px] text-rose-800 block leading-tight">
-                                        {soldQtyUnit} {soldQtyUnit === 1 ? 'quantidade' : 'quantidades'}
-                                      </span>
-                                      <div className="h-[1px] bg-rose-300/40 my-0.5 w-full"></div>
-                                      <span className="font-bold text-[9px] text-rose-700 block leading-tight">
-                                        {totalSold} {totalSold === 1 ? 'mercadoria de Venda' : 'mercadorias de vendas'}
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Group: Estoque */}
-                            <div className="space-y-1.5">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[9px] font-black tracking-widest text-slate-400 uppercase">Estoque</span>
-                                <div className="h-[1px] bg-slate-100/80 flex-1"></div>
-                              </div>
-                              <div className="grid grid-cols-2 gap-1.5">
-                                {/* Quantidade Green (was Contagem) */}
-                                <div className={cn(
-                                  "border rounded-xl p-2 text-center flex flex-col justify-center min-h-[62px] transition-all",
-                                  remaining > 0 
-                                    ? "bg-emerald-50 border-emerald-200/80 text-emerald-800" 
-                                    : "bg-slate-100/95 border-slate-200 text-slate-500"
-                                )}>
-                                  <span className="text-[8px] font-bold uppercase tracking-widest block mb-0.5">
-                                    {remaining > 1 ? 'Quantidades' : 'Quantidade'}
-                                  </span>
-                                  <span className="font-black text-[10.5px] block leading-tight">
-                                    {remaining} {remaining > 1 ? 'quantidades' : 'quantidade'}
-                                  </span>
-                                </div>
-
-                                {/* Mercadoria de Venda (blue) */}
-                                <div className="bg-blue-50/70 border border-blue-200/70 rounded-xl p-2 text-center text-blue-800 flex flex-col justify-center min-h-[62px] transition-all">
-                                  <span className="text-[8px] font-bold uppercase tracking-widest block mb-0.5">
-                                    {remainingSalesMerchandiseQty > 1 ? 'Mercadorias de Vendas' : 'Mercadoria de Venda'}
-                                  </span>
-                                  <span className="font-extrabold text-[10.5px] block leading-tight">
-                                    {remainingSalesMerchandiseQty} {formatUnitLabel(remainingSalesMerchandiseQty, p.unit)}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
+                          {/* Pencil Edit button */}
+                          <div className="shrink-0 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStockEditProductId(p.id);
+                                setStockEditName(p.name);
+                                setStockEditQuantity(p.quantity);
+                                setStockEditUnit(p.unit);
+                                setStockEditCategory(p.segmento || '');
+                                setStockFormSegmentoSearch(p.segmento || '');
+                                setStockEditSalesMerchandiseQty(p.salesMerchandiseQty || 0);
+                                setStockEditWeightPerUnit(p.weightPerUnit || 0);
+                                setStockEditComercialUnit(p.comercialUnit || '');
+                                setStockEditComercialText(p.comercialText || '');
+                              }}
+                              className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors shadow-sm cursor-pointer"
+                              title="Visualizar no Painel de Editar Estoque"
+                            >
+                              <Pencil size={12} className="text-slate-500" />
+                            </button>
                           </div>
                         </div>
 
-                        {/* Pencil Edit button */}
-                        <div className="shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStockEditProductId(p.id);
-                              setStockEditName(p.name);
-                              setStockEditQuantity(p.quantity);
-                              setStockEditUnit(p.unit);
-                              setStockEditCategory(p.segmento || '');
-                              setStockFormSegmentoSearch(p.segmento || '');
-                              setStockEditSalesMerchandiseQty(p.salesMerchandiseQty || 0);
-                              setStockEditWeightPerUnit(p.weightPerUnit || 0);
-                              setStockEditComercialUnit(p.comercialUnit || '');
-                              setStockEditComercialText(p.comercialText || '');
-                            }}
-                            className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors shadow-sm"
-                            title="Editar estoque do produto"
-                          >
-                            <Pencil size={12} className="text-slate-500" />
-                          </button>
+                        {/* Inventory numbers row with Portuguese label specifications */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                          {/* Group: QUANTIDADE CADASTRADA (Coluna Cor Branco) */}
+                          <div className="space-y-1.5">
+                            <div className="bg-white border border-slate-200/90 rounded-xl p-2.5 shadow-2xs space-y-2">
+                              {/* Title inside white column card */}
+                              <div className="text-[7px] font-black tracking-widest text-black uppercase border-b border-slate-100 pb-1">
+                                QUANTIDADE CADASTRADA
+                              </div>
+
+                              <div className="space-y-1.5 text-[7px]">
+                                {/* QUANTIDADE */}
+                                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-1">
+                                  <span className="font-extrabold text-[7px] text-black uppercase tracking-wider shrink-0">
+                                    {p.quantity > 1 ? 'QUANTIDADES:' : 'QUANTIDADE:'}
+                                  </span>
+                                  <div className="w-[1px] h-3 bg-slate-200 shrink-0"></div>
+                                  <span className="font-black text-black text-[7px]">
+                                    {p.quantity}
+                                  </span>
+                                </div>
+
+                                {/* MERCADORIA DE VENDA */}
+                                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-1">
+                                  <span className="font-extrabold text-[7px] text-black uppercase tracking-wider shrink-0">MERCADORIA DE VENDA:</span>
+                                  <div className="w-[1px] h-3 bg-slate-200 shrink-0"></div>
+                                  <span className="font-black text-black text-[7px]">
+                                    {UNITS.find(u => u.id === p.unit)?.label || formatUnitLabel(1, p.unit)}
+                                  </span>
+                                </div>
+
+                                {/* PESO/MEDIDA */}
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-extrabold text-[7px] text-black uppercase tracking-wider shrink-0">PESO/MEDIDA:</span>
+                                  <div className="w-[1px] h-3 bg-slate-200 shrink-0"></div>
+                                  <span className="font-black text-black text-[7px]">
+                                    {p.salesMerchandiseQty || p.weightPerUnit || 0}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Group: Adição / Vendido (Coluna Cor Azul Escuro - Flutter Style) */}
+                          <div className="space-y-1.5">
+                            <div 
+                              className="rounded-[16px] p-2.5 shadow-2xs space-y-2 text-white border-[1.5px]"
+                              style={{ backgroundColor: '#1565C0', borderColor: '#0D47A1' }}
+                            >
+                              {/* Title inside dark blue column card */}
+                              <div className="text-[7px] font-black tracking-widest text-white uppercase border-b border-white/20 pb-1">
+                                ADIÇÃO: VENDIDO
+                              </div>
+
+                              <div className="space-y-1.5 text-[7px]">
+                                {/* QUANTIDADE / QUANTIDADES */}
+                                <div className="flex items-center gap-1.5 border-b border-white/20 pb-1">
+                                  <span className="font-extrabold text-[7px] text-white/90 uppercase tracking-wider shrink-0">
+                                    {soldQtyUnit > 1 ? 'QUANTIDADES:' : 'QUANTIDADE:'}
+                                  </span>
+                                  <div className="w-[1px] h-3 bg-white/40 shrink-0"></div>
+                                  <span className="font-black text-white text-[7px]">
+                                    {soldQtyUnit}
+                                  </span>
+                                </div>
+
+                                {/* MERCADORIA DE VENDA */}
+                                <div className="flex items-center gap-1.5 border-b border-white/20 pb-1">
+                                  <span className="font-extrabold text-[7px] text-white/90 uppercase tracking-wider shrink-0">MERCADORIA DE VENDA:</span>
+                                  <div className="w-[1px] h-3 bg-white/40 shrink-0"></div>
+                                  <span className="font-black text-white text-[7px]">
+                                    {totalSold}
+                                  </span>
+                                </div>
+
+                                {/* PESO/MEDIDA */}
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-extrabold text-[7px] text-white/90 uppercase tracking-wider shrink-0">PESO/MEDIDA:</span>
+                                  <div className="w-[1px] h-3 bg-white/40 shrink-0"></div>
+                                  <span className="font-black text-white text-[7px]">
+                                    {p.weightPerUnit ? ((m > 0 ? totalSold : soldQtyUnit) * p.weightPerUnit) : (p.salesMerchandiseQty || 0)}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     );
@@ -6090,39 +6048,6 @@ Unidade: ${newItem.unit}`
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {filteredEtiquetaProducts.map((p) => {
                       const totalDesembolso = Number(p.costPrice || 0) * Number(p.quantity || 0);
-                      const q0 = p.quantity || 0;
-                      const m = p.salesMerchandiseQty || 0;
-
-                      let totalSold = 0;
-                      if (m <= 0) {
-                        totalSold = salesHistory.reduce((acc, sale) => {
-                          if (!sale?.items) return acc;
-
-                          const soldInSale = sale.items
-                            .filter((item: any) =>
-                              (item.name || "").trim().toLowerCase() ===
-                              p.name.trim().toLowerCase()
-                            )
-                            .reduce(
-                              (sum: number, item: any) =>
-                                sum + Number(item.quantity || 0),
-                              0
-                            );
-
-                          return acc + soldInSale;
-                        }, 0);
-                      } else {
-                        totalSold = salesHistory.reduce((acc, sale) => {
-                          if (!sale?.items) return acc;
-                          return acc + obterTotalMercadoriaVendida(p, sale.items);
-                        }, 0);
-                      }
-
-                      const { 
-                        remainingQty: remaining, 
-                        remainingStockItem: remainingSalesMerchandiseQty,
-                        soldQtyUnit
-                      } = calcularEstoque(q0, m, totalSold);
 
                       return (
                         <div key={p.id} className="bg-slate-50 rounded-2xl p-5 border border-slate-200/60 hover:border-slate-300 hover:shadow-md transition-all flex flex-col justify-between gap-5">
@@ -6219,129 +6144,6 @@ Unidade: ${newItem.unit}`
                                   <strong className="text-slate-800 normal-case text-xs font-bold leading-normal">
                                     {p.tamanho || 'Nenhum tamanho selecionado'}</strong></div><div className="flex flex-col gap-1 pb-1 mt-2.5 pt-2.5 border-t border-dashed border-slate-100"><span className="text-slate-400 text-[8.5px] font-black uppercase tracking-wider block">Valor do Produto:</span><strong className="text-emerald-600 normal-case text-xs font-bold leading-normal">R$ {(p.salePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                                   </strong>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Informações da Página de Quantidade */}
-                            <div className="bg-white rounded-xl p-3.5 border border-slate-100 space-y-3">
-                              <span className="text-[8.5px] font-black text-slate-400 uppercase tracking-widest block border-b border-slate-50 pb-1">
-                                Quantidades Cadastradas / Estoque
-                              </span>
-                              
-                              {/* Group: Adição */}
-                              <div className="space-y-1.5">
-                                <div className="flex items-center gap-1">
-                                  <span className="text-[8px] font-black tracking-widest text-slate-400 uppercase">Adição</span>
-                                  <div className="h-[1px] bg-slate-100 flex-1"></div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-2">
-                                  {/* Quantidades */}
-                                  <div className="bg-slate-50 border border-slate-100 rounded-lg p-2 text-center flex flex-col justify-center min-h-[52px]">
-                                    <span className="text-[7.5px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
-                                      Quantidades
-                                    </span>
-                                    <span className="font-extrabold text-[10.5px] text-slate-600 block leading-tight">
-                                      {q0} {q0 > 1 ? 'quantidades' : 'quantidade'}
-                                    </span>
-                                  </div>
-
-                                  {/* Vendidos */}
-                                  <div className="bg-rose-50 border border-rose-100 rounded-lg p-2 text-center flex flex-col justify-center min-h-[52px]">
-                                    <span className="text-[7.5px] font-bold text-rose-500 uppercase tracking-wider block mb-0.5">
-                                      {soldQtyUnit === 1 ? 'Vendido' : 'Vendidos'}
-                                    </span>
-                                    <div className="flex flex-col items-center justify-center w-full">
-                                      <span className="font-extrabold text-[10.5px] text-rose-800 block leading-tight">
-                                        {soldQtyUnit} {soldQtyUnit === 1 ? 'quantidade' : 'quantidades'}
-                                      </span>
-                                      <div className="h-[1px] bg-rose-200/40 my-0.5 w-full"></div>
-                                      <span className="font-bold text-[8.5px] text-rose-700 block leading-tight uppercase">
-                                        MERCADORIAS DE VENDAS: {m > 0 ? `${totalSold} ${formatUnitLabel(totalSold, p.unit).toUpperCase()}` : `${soldQtyUnit} ${formatUnitLabel(soldQtyUnit, p.unit).toUpperCase()}`}
-                                      </span>
-                                      <div className="h-[1px] bg-rose-200/40 my-0.5 w-full"></div>
-                                      <span className="font-bold text-[8px] text-rose-800 block leading-tight uppercase">
-                                        PESO / MEDIDA: {p.weightPerUnit 
-                                          ? `${(m > 0 ? totalSold : soldQtyUnit) * p.weightPerUnit} ${formatUnitLabel((m > 0 ? totalSold : soldQtyUnit) * p.weightPerUnit, p.unit).toUpperCase()}`
-                                          : `${(m > 0 ? totalSold : soldQtyUnit)} ${formatUnitLabel((m > 0 ? totalSold : soldQtyUnit), p.unit).toUpperCase()}`}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  {/* Mercadoria de Venda */}
-                                  <div className="bg-indigo-50/50 border border-indigo-100 rounded-lg p-2 text-center flex flex-col justify-center min-h-[52px]">
-                                    <span className="text-[7.5px] font-bold text-indigo-500 uppercase tracking-wider block mb-0.5">
-                                      Mercadoria de Venda
-                                    </span>
-                                    <span className="font-extrabold text-[10.5px] text-indigo-800 block leading-tight">
-                                      {m} {formatUnitLabel(m, p.unit)}
-                                    </span>
-                                  </div>
-
-                                  {/* PESO / MEDIDA da Calculadora / Adição */}
-                                  <div className="bg-slate-50 border border-slate-100 rounded-lg p-2 text-center flex flex-col justify-center min-h-[52px]">
-                                    <span className="text-[7.5px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
-                                      PESO / MEDIDA
-                                    </span>
-                                    <span className="font-extrabold text-[10.5px] text-slate-700 block leading-tight">
-                                      {p.weightPerUnit 
-                                        ? (m > 0 
-                                            ? `${m * p.weightPerUnit} ${formatUnitLabel(m * p.weightPerUnit, p.unit)}`
-                                            : `${p.weightPerUnit} ${formatUnitLabel(p.weightPerUnit, p.unit)}`)
-                                        : formatUnitLabel(1, p.unit)}
-                                    </span>
-                                    {p.weightPerUnit && m > 0 && (
-                                      <span className="text-[7.5px] text-slate-400 font-semibold block leading-tight mt-0.5">
-                                        ({p.weightPerUnit} por {formatUnitLabel(1, p.unit)})
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-
-                              {/* Group: Estoque */}
-                              <div className="space-y-1.5">
-                                <div className="flex items-center gap-1">
-                                  <span className="text-[8px] font-black tracking-widest text-slate-400 uppercase">Estoque</span>
-                                  <div className="h-[1px] bg-slate-100 flex-1"></div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-2">
-                                  {/* Quantidades em Estoque */}
-                                  <div className={cn(
-                                    "border rounded-lg p-2 text-center flex flex-col justify-center min-h-[52px] transition-all",
-                                    remaining > 0 
-                                      ? "bg-emerald-50/50 border-emerald-100 text-emerald-800" 
-                                      : "bg-slate-50 border-slate-100 text-slate-500"
-                                  )}>
-                                    <span className="text-[7.5px] font-bold uppercase tracking-wider block mb-0.5">
-                                      Quantidades
-                                    </span>
-                                    <span className="font-black text-[10.5px] block leading-tight">
-                                      {remaining} {remaining > 1 ? 'quantidades' : 'quantidade'}
-                                    </span>
-                                  </div>
-
-                                  {/* Mercadorias de Vendas em Estoque */}
-                                  <div className="bg-blue-50/50 border border-blue-100 rounded-lg p-2 text-center text-blue-800 flex flex-col justify-center min-h-[52px]">
-                                    <span className="text-[7.5px] font-bold uppercase tracking-wider block mb-0.5">
-                                      Mercadorias de Vendas
-                                    </span>
-                                    <span className="font-extrabold text-[10.5px] block leading-tight">
-                                      {remainingSalesMerchandiseQty} {formatUnitLabel(remainingSalesMerchandiseQty, p.unit)}
-                                    </span>
-                                  </div>
-
-                                  {/* PESO / MEDIDA do Estoque de Mercadorias de Vendas */}
-                                  <div className="col-span-2 bg-emerald-50/60 border border-emerald-100 rounded-lg p-2 text-center text-emerald-900 flex flex-col justify-center min-h-[48px]">
-                                    <span className="text-[7.5px] font-black uppercase tracking-wider block mb-0.5 text-emerald-600">
-                                      ESTOQUE DE MERCADORIAS DE VENDAS (PESO/MEDIDA)
-                                    </span>
-                                    <span className="font-black text-[11px] block leading-tight">
-                                      {p.weightPerUnit 
-                                        ? `${remainingSalesMerchandiseQty * p.weightPerUnit} ${formatUnitLabel(remainingSalesMerchandiseQty * p.weightPerUnit, p.unit)}`
-                                        : `${remainingSalesMerchandiseQty} ${formatUnitLabel(remainingSalesMerchandiseQty, p.unit)}`}
-                                    </span>
-                                  </div>
                                 </div>
                               </div>
                             </div>
@@ -8655,8 +8457,22 @@ Unidade: ${newItem.unit}`
                             {/* Informações Textuais */}
                             <div className="flex-1 min-w-0 space-y-1">
                               <div className="flex justify-between items-start gap-1">
-                                <h4 className="text-xs font-black text-slate-800 truncate uppercase tracking-tight">{p.name}</h4>
-                                <span className={cn("text-[8px] font-extrabold uppercase px-1.5 py-0.5 rounded border tracking-wider", situacaoColors[currentSituacao])}>
+                                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                  <h4 className="text-xs font-black text-slate-800 truncate uppercase tracking-tight">{p.name}</h4>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setActiveEtiquetaDrawerProduct({ ...p, ...meta });
+                                    }}
+                                    className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-wider shadow-sm active:scale-95 transition-all flex items-center gap-1 border-0 cursor-pointer"
+                                    title="Abrir dados salvos da Etiqueta"
+                                  >
+                                    <span className="w-1.5 h-1.5 rounded-full bg-white inline-block"></span>
+                                    <span>Ver Etiqueta</span>
+                                  </button>
+                                </div>
+                                <span className={cn("text-[8px] font-extrabold uppercase px-1.5 py-0.5 rounded border tracking-wider shrink-0", situacaoColors[currentSituacao])}>
                                   {currentSituacao}
                                 </span>
                               </div>
@@ -8678,8 +8494,8 @@ Unidade: ${newItem.unit}`
                               <Scale size={13} className="text-slate-400 shrink-0" />
                               <div className="text-left">
                                 <span className="text-[7.5px] text-slate-400 font-extrabold uppercase block leading-none">Balança - Leitor de Peso</span>
-                                <span className="text-xs font-mono font-black text-slate-700">
-                                  {meta.peso ? `${Number(meta.peso).toFixed(3)} kg` : `${Number(p.weightPerUnit || 0).toFixed(3)} kg`}
+                                <span className="text-xs font-mono font-black text-slate-400">
+                                  0.000 kg
                                 </span>
                               </div>
                             </div>
@@ -8717,12 +8533,10 @@ Unidade: ${newItem.unit}`
 
                                   // Simular leitura com timeout
                                   setTimeout(() => {
-                                    const baseWeight = p.unit === 'kg' ? p.quantity : p.weightPerUnit || 0.850;
-                                    const finalWeight = Number((baseWeight + (Math.random() * 0.4 - 0.2)).toFixed(3));
-                                    const finalWeightClamped = Math.max(0.010, finalWeight);
+                                    const finalWeightClamped = 0;
                                     
-                                    setCapturedWeightValue(finalWeightClamped);
-                                    setTraceFormPeso(finalWeightClamped);
+                                    setCapturedWeightValue(0);
+                                    setTraceFormPeso(0);
                                     setIsSimulatingRead(false);
                                     
                                     // Guardar automaticamente
@@ -9029,9 +8843,6 @@ Unidade: ${newItem.unit}`
                         <span className="text-[8px] text-emerald-600 font-extrabold uppercase tracking-widest block">Informações Técnicas</span>
                         <h3 className="text-base font-black text-slate-800 uppercase">Ficha Técnica e Rastreabilidade</h3>
                       </div>
-                      <span className="bg-slate-100 text-slate-700 text-[9px] font-mono font-extrabold px-2.5 py-1 rounded-lg uppercase">
-                        ID: {selectedTraceProductId}
-                      </span>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -9108,10 +8919,9 @@ Unidade: ${newItem.unit}`
                           <input
                             type="number"
                             step="0.001"
-                            placeholder="0.000"
-                            value={traceFormPeso || ''}
-                            onChange={(e) => setTraceFormPeso(Number(e.target.value))}
-                            className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/80 rounded-xl text-xs font-mono font-bold text-slate-700 placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                            disabled
+                            value={0}
+                            className="w-full pl-9 pr-4 py-2.5 bg-slate-100 border border-slate-200/80 rounded-xl text-xs font-mono font-bold text-slate-400 cursor-not-allowed focus:outline-none"
                           />
                         </div>
                       </div>
@@ -9223,23 +9033,6 @@ Unidade: ${newItem.unit}`
                                     className="hidden"
                                   />
                                 </label>
-                                
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    // Set an eye-catching random vegetable/fruit photo URL
-                                    const urls = [
-                                      'https://images.unsplash.com/photo-1595855759920-86582396756a?auto=format&fit=crop&w=300&q=80',
-                                      'https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=300&q=80',
-                                      'https://images.unsplash.com/photo-1528750901443-e9c17796aa4a?auto=format&fit=crop&w=300&q=80',
-                                      'https://images.unsplash.com/photo-1557800636-894a64c1696f?auto=format&fit=crop&w=300&q=80'
-                                    ];
-                                    setTraceFormFotoPrincipal(urls[Math.floor(Math.random() * urls.length)]);
-                                  }}
-                                  className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[8px] font-black uppercase tracking-wider px-2 py-1 rounded-md transition-all border-0 cursor-pointer"
-                                >
-                                  Foto Demo
-                                </button>
                               </div>
                             </div>
                           </div>
@@ -10033,6 +9826,23 @@ Unidade: ${newItem.unit}`
                           <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1">
                             {allSyncSessions.map((session, idx) => {
                               const isCurrentlySelected = adminSelectedSession?.pinToken === session.pinToken;
+                              const role = session.emitenteConfig?.nfEmitentePapel;
+                              const roleLabel = role === 'comerciante' ? 'Comerciante' : role === 'vendedor' ? 'Vendedor' : 'Feirante';
+                              const displayName = session.emitenteConfig?.nfEmitenteNome || session.feiranteName || 'Feirante Autônomo';
+                              const docTypeRaw = (session.emitenteConfig?.nfEmitenteDocTipo || '').trim().toUpperCase();
+                              const docNumber = (session.emitenteConfig?.nfEmitenteDoc || session.feiranteCnpj || '').trim();
+                              let docLabel = docTypeRaw;
+                              if (!docLabel) {
+                                if (session.emitenteConfig?.nfEmitenteTipo === 'empresa_cnpj' || session.emitenteConfig?.nfEmitenteTipo === 'feirante_cnpj') {
+                                  docLabel = 'CNPJ';
+                                } else if (docNumber.length > 14) {
+                                  docLabel = 'CNPJ';
+                                } else if (docNumber.length > 0) {
+                                  docLabel = 'CPF';
+                                } else {
+                                  docLabel = 'DOC';
+                                }
+                              }
                               
                               return (
                                 <div
@@ -10049,11 +9859,12 @@ Unidade: ${newItem.unit}`
                                       <span className="font-mono font-black text-indigo-800 text-xs bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
                                         PIN: {session.pinToken}
                                       </span>
-                                      <h4 className="font-bold text-xs text-slate-800 uppercase tracking-tight mt-1.5 leading-none">
-                                        {session.feiranteName || 'Feirante Autônomo'}
+                                      <h4 className="font-bold text-xs text-slate-800 uppercase tracking-tight mt-1.5 leading-tight">
+                                        <span className="text-slate-500 font-semibold">{roleLabel}: </span>
+                                        {displayName}
                                       </h4>
-                                      {session.feiranteCnpj && (
-                                        <p className="text-[9px] text-slate-400 font-mono mt-1">Doc: {session.feiranteCnpj}</p>
+                                      {docNumber && (
+                                        <p className="text-[9px] text-slate-400 font-mono mt-1">{docLabel}: {docNumber}</p>
                                       )}
                                     </div>
 
@@ -10088,10 +9899,10 @@ Unidade: ${newItem.unit}`
                                   </div>
 
                                   <div className="flex items-center gap-3 pt-1 border-t border-slate-200/50 text-[8px] font-bold text-slate-400 uppercase tracking-wider flex-wrap">
-                                    <span>📦 {session.products?.length || 0} produtos</span>
+                                    <span>📦 {(session.products || []).filter((p: any) => !String(p?.id || '').toLowerCase().includes('demo')).length} produtos</span>
                                     <span>🧾 {session.salesHistory?.length || 0} vendas</span>
                                     <span>🗑️ {session.recentlyDeletedSales?.length || 0} lixeira</span>
-                                    <span>🏷️ {Object.keys(session.productsSmartMetadata || {}).length} armazenagem</span>
+                                    <span>🏷️ {Object.keys(session.productsSmartMetadata || {}).filter(k => !String(k).toLowerCase().includes('demo')).length} armazenagem</span>
                                     <span className="ml-auto font-sans font-medium text-[7.5px] text-slate-400">Último sync: {session.updatedAt ? new Date(session.updatedAt).toLocaleDateString('pt-BR') : 'N/A'}</span>
                                   </div>
                                 </div>
@@ -10270,7 +10081,7 @@ Unidade: ${newItem.unit}`
                         const filteredProducts = activeId ? products.filter(p => p.id === activeId) : [];
                         return filteredProducts.map((p) => {
                           const meta = productsSmartMetadata[p.id] || {};
-                          const unitLabel = p.unit === 'kg' ? 'kg' : p.unit === 'gram' ? 'g' : p.unit === 'box' ? 'cx' : p.unit === 'bag' ? 'sc' : 'un';
+                          const unitLabel = formatUnitLabel(p.salesMerchandiseQty || 0, p.unit);
                           const markup = p.costPrice > 0 ? ((p.salePrice - p.costPrice) / p.costPrice) * 100 : 0;
                           const productCostValue = (p.quantity || 0) * (p.costPrice || 0);
                           const productSaleValue = (p.salesMerchandiseQty || 0) * (p.salePrice || 0);
@@ -10296,6 +10107,15 @@ Unidade: ${newItem.unit}`
                                   <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1">NOME DO PRODUTO</span>
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <strong className="text-slate-800 text-sm font-black uppercase tracking-tight">{p.name}</strong>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveEtiquetaDrawerProduct({ ...p, ...meta })}
+                                      className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white rounded-full px-2.5 py-1 text-[8px] font-black uppercase tracking-wider shadow-sm active:scale-95 transition-all flex items-center gap-1 border-0 cursor-pointer"
+                                      title="Abrir dados salvos da Etiqueta"
+                                    >
+                                      <span className="w-1.5 h-1.5 rounded-full bg-white inline-block"></span>
+                                      <span>Ver Etiqueta</span>
+                                    </button>
                                   </div>
                                 </div>
 
@@ -11117,7 +10937,14 @@ Unidade: ${newItem.unit}`
                   <h3 className="text-lg font-black uppercase mt-1.5">
                     Relatório do Token: {adminSelectedSession.pinToken}
                   </h3>
-                  <p className="text-xs text-slate-400 font-sans">Feirante: {adminSelectedSession.feiranteName || 'Autônomo'}</p>
+                  <p className="text-xs text-slate-400 font-sans">
+                    {(() => {
+                      const role = adminSelectedSession.emitenteConfig?.nfEmitentePapel;
+                      const roleLabel = role === 'comerciante' ? 'Comerciante' : role === 'vendedor' ? 'Vendedor' : 'Feirante';
+                      const name = adminSelectedSession.emitenteConfig?.nfEmitenteNome || adminSelectedSession.feiranteName || 'Autônomo';
+                      return `${roleLabel}: ${name}`;
+                    })()}
+                  </p>
                 </div>
                 
                 <button
@@ -11129,23 +10956,100 @@ Unidade: ${newItem.unit}`
                 </button>
               </div>
 
-              {/* DADOS DO EMITENTE / LOJA */}
-              <div className="bg-slate-800/40 border border-slate-800 p-4 rounded-2xl grid grid-cols-2 sm:grid-cols-4 gap-3 text-[10px] uppercase font-bold text-slate-300">
-                <div>
-                  <p className="text-[8px] text-slate-500">Nome Fantasia / Feirante</p>
-                  <span className="text-white font-black">{adminSelectedSession.emitenteConfig?.nfEmitenteNome || adminSelectedSession.feiranteName || 'Não informado'}</span>
+              {/* PRIMEIRA SEÇÃO / COLUNA DE INFORMAÇÕES: REGISTRO DE DADOS */}
+              <div className="bg-slate-800/40 border border-slate-800 p-4 sm:p-5 rounded-2xl space-y-3.5">
+                <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
+                  <h4 className="text-[11px] font-black text-indigo-400 uppercase tracking-widest flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+                    Registro de Dados
+                  </h4>
+                  <span className="text-[8px] font-mono font-bold bg-slate-800 text-slate-400 px-2 py-0.5 rounded uppercase border border-slate-700">
+                    Dados Salvos na Nuvem
+                  </span>
                 </div>
-                <div>
-                  <p className="text-[8px] text-slate-500">CPF / CNPJ</p>
-                  <span className="text-white font-mono">{adminSelectedSession.emitenteConfig?.nfEmitenteDoc || adminSelectedSession.feiranteCnpj || 'Não informado'}</span>
-                </div>
-                <div>
-                  <p className="text-[8px] text-slate-500">Cidade / Estado</p>
-                  <span className="text-white">{adminSelectedSession.emitenteConfig?.nfEmitenteCidade || 'Não informado'} - {adminSelectedSession.emitenteConfig?.nfEmitenteEstado || 'Não informado'}</span>
-                </div>
-                <div>
-                  <p className="text-[8px] text-slate-500">Vendedor</p>
-                  <span className="text-white">{adminSelectedSession.emitenteConfig?.nfEmitenteNomeVendedor || 'Não informado'}</span>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[10px] uppercase font-bold text-slate-300">
+                  {/* Nome / Razão Social */}
+                  <div className="bg-slate-900/50 p-2.5 rounded-xl border border-slate-800">
+                    <p className="text-[8px] text-slate-500 font-extrabold tracking-wider">
+                      {(() => {
+                        const role = adminSelectedSession.emitenteConfig?.nfEmitentePapel;
+                        return role === 'comerciante' ? 'Comerciante' : role === 'vendedor' ? 'Vendedor' : 'Feirante / Empreendimento';
+                      })()}
+                    </p>
+                    <span className="text-white font-black text-xs block truncate mt-0.5">
+                      {adminSelectedSession.emitenteConfig?.nfEmitenteNome || adminSelectedSession.feiranteName || 'Não informado'}
+                    </span>
+                  </div>
+
+                  {/* Documento CPF / CNPJ */}
+                  <div className="bg-slate-900/50 p-2.5 rounded-xl border border-slate-800">
+                    <p className="text-[8px] text-slate-500 font-extrabold tracking-wider">
+                      {(() => {
+                        const docTypeRaw = (adminSelectedSession.emitenteConfig?.nfEmitenteDocTipo || '').trim().toUpperCase();
+                        if (docTypeRaw) return docTypeRaw;
+                        const docNum = (adminSelectedSession.emitenteConfig?.nfEmitenteDoc || adminSelectedSession.feiranteCnpj || '').trim();
+                        return docNum.length > 14 ? 'CNPJ' : docNum.length > 0 ? 'CPF' : 'DOC (CPF / CNPJ)';
+                      })()}
+                    </p>
+                    <span className="text-emerald-400 font-mono font-bold text-xs block truncate mt-0.5">
+                      {adminSelectedSession.emitenteConfig?.nfEmitenteDoc || adminSelectedSession.feiranteCnpj || 'Não informado'}
+                    </span>
+                  </div>
+
+                  {/* RG ou IE */}
+                  <div className="bg-slate-900/50 p-2.5 rounded-xl border border-slate-800">
+                    <p className="text-[8px] text-slate-500 font-extrabold tracking-wider">DOC (RG / INSCRIÇÃO)</p>
+                    <span className="text-slate-200 font-mono font-bold block truncate mt-0.5">
+                      {adminSelectedSession.emitenteConfig?.nfEmitenteRg || adminSelectedSession.emitenteConfig?.nfEmitenteIe || 'Não informado'}
+                    </span>
+                  </div>
+
+                  {/* Cidade / Estado */}
+                  <div className="bg-slate-900/50 p-2.5 rounded-xl border border-slate-800">
+                    <p className="text-[8px] text-slate-500 font-extrabold tracking-wider">CIDADE / ESTADO</p>
+                    <span className="text-white font-bold block truncate mt-0.5">
+                      {adminSelectedSession.emitenteConfig?.nfEmitenteCidade || 'Não informado'} - {adminSelectedSession.emitenteConfig?.nfEmitenteEstado || 'Não informado'}
+                    </span>
+                  </div>
+
+                  {/* Vendedor Responsável */}
+                  <div className="bg-slate-900/50 p-2.5 rounded-xl border border-slate-800">
+                    <p className="text-[8px] text-slate-500 font-extrabold tracking-wider">VENDEDOR</p>
+                    <span className="text-white font-bold block truncate mt-0.5">
+                      {adminSelectedSession.emitenteConfig?.nfEmitenteNomeVendedor || 'Não informado'}
+                    </span>
+                  </div>
+
+                  {/* Tipo de Emissor */}
+                  <div className="bg-slate-900/50 p-2.5 rounded-xl border border-slate-800">
+                    <p className="text-[8px] text-slate-500 font-extrabold tracking-wider">TIPO DE EMISSOR</p>
+                    <span className="text-indigo-300 font-bold block truncate mt-0.5">
+                      {(() => {
+                        const t = adminSelectedSession.emitenteConfig?.nfEmitenteTipo;
+                        return t === 'feirante_cpf' ? 'Autônomo (CPF)' : t === 'empresa_cnpj' ? 'Empresa (CNPJ)' : t === 'feirante_cnpj' ? 'Autônomo (CNPJ)' : 'Autônomo';
+                      })()}
+                    </span>
+                  </div>
+
+                  {/* Sua Loja / Modelo */}
+                  <div className="bg-slate-900/50 p-2.5 rounded-xl border border-slate-800">
+                    <p className="text-[8px] text-slate-500 font-extrabold tracking-wider">SUA LOJA / SEGMENTO</p>
+                    <span className="text-emerald-300 font-bold block truncate mt-0.5">
+                      {(() => {
+                        const st = adminSelectedSession.emitenteConfig?.shopType || adminSelectedSession.shopType || shopType;
+                        return (SHOP_TYPES.find(t => t.id === st)?.label || 'Feira Livre').toUpperCase();
+                      })()}
+                    </span>
+                  </div>
+
+                  {/* Chave PIX */}
+                  <div className="bg-slate-900/50 p-2.5 rounded-xl border border-slate-800">
+                    <p className="text-[8px] text-slate-500 font-extrabold tracking-wider">CHAVE PIX SALVA</p>
+                    <span className="text-emerald-400 font-mono font-bold block truncate mt-0.5">
+                      {adminSelectedSession.emitenteConfig?.nfEmitentePix || 'Não informado'}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -11170,9 +11074,20 @@ Unidade: ${newItem.unit}`
                         <div key={idx} className="p-3.5 bg-slate-800/60 rounded-xl border border-slate-700/60 text-[10px] font-semibold space-y-2">
                           {/* Nome e Valor do Produto */}
                           <div className="flex justify-between items-center flex-wrap gap-2 border-b border-slate-700/50 pb-1.5">
-                            <strong className="text-white text-xs uppercase tracking-wide">
-                              PRODUTO: {p.name || 'Não informado'}
-                            </strong>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <strong className="text-white text-xs uppercase tracking-wide">
+                                PRODUTO: {p.name || 'Não informado'}
+                              </strong>
+                              <button
+                                type="button"
+                                onClick={() => setActiveEtiquetaDrawerProduct({ ...p, ...(adminSelectedSession.productsSmartMetadata?.[p.id] || {}) })}
+                                className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-wider shadow-sm active:scale-95 transition-all flex items-center gap-1 border-0 cursor-pointer"
+                                title="Abrir dados salvos da Etiqueta"
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-white inline-block"></span>
+                                <span>Ver Etiqueta</span>
+                              </button>
+                            </div>
                             {p.salePrice !== undefined && (
                               <span className="text-emerald-400 font-mono text-xs font-bold uppercase">
                                 VALOR DO PRODUTO: R$ {Number(p.salePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -11452,27 +11367,47 @@ Unidade: ${newItem.unit}`
 
                 {/* ARMAZENAGEM / METADADOS */}
                 <div className="space-y-3.5">
-                  <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest border-b border-slate-800 pb-1.5 flex items-center gap-1.5">
-                    <Tag size={12} /> Fichas de Armazenagem & Rastreabilidade ({Object.keys(adminSelectedSession.productsSmartMetadata || {}).length})
-                  </h4>
-                  <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
-                    {Object.entries(adminSelectedSession.productsSmartMetadata || {}).map(([pId, meta]: [string, any], idx: number) => {
-                      const matchedProd = adminSelectedSession.products?.find((p: any) => String(p.id) === String(pId));
-                      const prodLabel = matchedProd?.name ? matchedProd.name : `ID ${pId}`;
+                  {(() => {
+                    const validMetaEntries = Object.entries(adminSelectedSession.productsSmartMetadata || {})
+                      .filter(([pId]) => !String(pId).toLowerCase().includes('demo') && !String(pId).startsWith('demo-'));
 
-                      return (
-                        <div key={idx} className="p-2.5 bg-slate-800/50 rounded-xl border border-slate-800 text-[9.5px] font-semibold space-y-0.5">
-                          <span className="text-indigo-300 font-extrabold block uppercase">📦 {prodLabel}</span>
-                          <p className="text-slate-400 text-[8.5px] uppercase">
-                            Lote: {meta.loteManual || 'N/A'} • Código Barras: {meta.codigoBarras || 'N/A'} • Validade: {meta.validadeData || 'N/A'}
-                          </p>
+                    return (
+                      <>
+                        <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest border-b border-slate-800 pb-1.5 flex items-center gap-1.5">
+                          <Tag size={12} /> Fichas de Armazenagem & Rastreabilidade ({validMetaEntries.length})
+                        </h4>
+                        <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                          {validMetaEntries.map(([pId, meta]: [string, any], idx: number) => {
+                            const matchedProd = adminSelectedSession.products?.find((p: any) => String(p.id) === String(pId));
+                            const prodLabel = matchedProd?.name ? matchedProd.name : `Produto (${pId})`;
+
+                            return (
+                              <div key={idx} className="p-2.5 bg-slate-800/50 rounded-xl border border-slate-800 text-[9.5px] font-semibold space-y-1">
+                                <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                  <span className="text-indigo-300 font-extrabold uppercase">📦 {prodLabel}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveEtiquetaDrawerProduct({ ...(matchedProd || {}), ...meta, name: prodLabel })}
+                                    className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-wider shadow-sm active:scale-95 transition-all flex items-center gap-1 border-0 cursor-pointer"
+                                    title="Abrir dados salvos da Etiqueta"
+                                  >
+                                    <span className="w-1.5 h-1.5 rounded-full bg-white inline-block"></span>
+                                    <span>Ver Etiqueta</span>
+                                  </button>
+                                </div>
+                                <p className="text-slate-400 text-[8.5px] uppercase">
+                                  Lote: {meta.loteManual || 'N/A'} • Código Barras: {meta.codigoBarras || 'N/A'} • Validade: {meta.validadeData || 'N/A'}
+                                </p>
+                              </div>
+                            );
+                          })}
+                          {validMetaEntries.length === 0 && (
+                            <p className="text-xs text-slate-500 italic">Sem fichas de armazenagem cadastradas.</p>
+                          )}
                         </div>
-                      );
-                    })}
-                    {Object.keys(adminSelectedSession.productsSmartMetadata || {}).length === 0 && (
-                      <p className="text-xs text-slate-500 italic">Sem fichas de armazenagem cadastradas.</p>
-                    )}
-                  </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -11549,6 +11484,171 @@ Unidade: ${newItem.unit}`
         localStorage.setItem('feiralivre_products', JSON.stringify(updatedProducts));
       }}
     />
+
+    {/* MINI GAVETA / MODAL LATERAL DE DADOS SALVOS DA ETIQUETA */}
+    <AnimatePresence>
+      {activeEtiquetaDrawerProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center sm:justify-end bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4">
+          <motion.div
+            initial={{ opacity: 0, x: 50, scale: 0.95 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: 50, scale: 0.95 }}
+            transition={{ type: "spring", damping: 25, stiffness: 300 }}
+            className="w-full max-w-sm sm:max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] text-left"
+          >
+            {/* Header da Coluna */}
+            <div className="bg-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0 animate-pulse"></div>
+                <div className="min-w-0">
+                  <span className="text-[8px] font-black text-blue-400 uppercase tracking-widest block">Dados Salvos da Etiqueta</span>
+                  <h4 className="text-xs font-black truncate uppercase text-white tracking-tight">
+                    {activeEtiquetaDrawerProduct.name || 'Produto'}
+                  </h4>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveEtiquetaDrawerProduct(null)}
+                className="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-all cursor-pointer border-0 shrink-0"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            {/* Conteúdo com Informações Salvas */}
+            <div className="p-4 space-y-3.5 overflow-y-auto flex-1 text-xs">
+              {/* Card de Identificação */}
+              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 space-y-2">
+                <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider block">Identificação & Comercialização</span>
+                
+                <div className="grid grid-cols-2 gap-2 text-[10px]">
+                  <div>
+                    <span className="text-slate-400 text-[8px] font-bold block">VALOR DO PRODUTO:</span>
+                    <strong className="text-emerald-700 font-mono text-xs">
+                      R$ {Number(activeEtiquetaDrawerProduct.salePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[8px] font-bold block">QUANTIDADE / ESTOQUE:</span>
+                    <strong className="text-slate-800">
+                      {activeEtiquetaDrawerProduct.quantity || 0} {activeEtiquetaDrawerProduct.unit || 'UN'}
+                    </strong>
+                  </div>
+                </div>
+
+                {activeEtiquetaDrawerProduct.segmento && (
+                  <div className="pt-1.5 border-t border-slate-200/50">
+                    <span className="text-slate-400 text-[8px] font-bold block">MENU COMERCIALIZAÇÃO CATEGORIA:</span>
+                    <strong className="text-indigo-950 font-bold text-[10px]">
+                      {activeEtiquetaDrawerProduct.segmento}
+                    </strong>
+                  </div>
+                )}
+
+                {activeEtiquetaDrawerProduct.tamanho && (
+                  <div>
+                    <span className="text-slate-400 text-[8px] font-bold block">TAMANHO:</span>
+                    <strong className="text-slate-700 font-bold text-[10px]">
+                      {activeEtiquetaDrawerProduct.tamanho}
+                    </strong>
+                  </div>
+                )}
+              </div>
+
+              {/* Informações da Etiqueta */}
+              <div className="bg-blue-50/50 border border-blue-100 rounded-2xl p-3 space-y-2 text-[10px]">
+                <span className="text-[8px] font-black text-blue-700 uppercase tracking-wider block">Detalhes da Etiqueta & Rastreio</span>
+
+                <div className="space-y-1.5">
+                  <div className="flex justify-between items-center py-1 border-b border-blue-100/60">
+                    <span className="text-slate-500 font-bold">Etiqueta Manual:</span>
+                    <strong className="text-slate-800 font-mono">{activeEtiquetaDrawerProduct.etiquetaManual || 'Não informada'}</strong>
+                  </div>
+
+                  <div className="flex justify-between items-center py-1 border-b border-blue-100/60">
+                    <span className="text-slate-500 font-bold">Categoria de Lote / Lote:</span>
+                    <strong className="text-slate-800 font-mono">{activeEtiquetaDrawerProduct.loteManual || activeEtiquetaDrawerProduct.lote || 'Não informado'}</strong>
+                  </div>
+
+                  <div className="flex justify-between items-center py-1 border-b border-blue-100/60">
+                    <span className="text-slate-500 font-bold">Data de Validade:</span>
+                    <strong className={cn("font-mono", activeEtiquetaDrawerProduct.validadeData ? "text-slate-800" : "text-slate-400")}>
+                      {activeEtiquetaDrawerProduct.validadeData || 'Não informada'}
+                    </strong>
+                  </div>
+
+                  <div className="flex justify-between items-center py-1 border-b border-blue-100/60">
+                    <span className="text-slate-500 font-bold">Código de Barras / GS1:</span>
+                    <strong className="text-slate-800 font-mono">{activeEtiquetaDrawerProduct.codigoBarras || activeEtiquetaDrawerProduct.barcode || 'Não cadastrado'}</strong>
+                  </div>
+
+                  <div className="flex justify-between items-center py-1">
+                    <span className="text-slate-500 font-bold">Empresa / Fornecedora:</span>
+                    <strong className="text-slate-800 uppercase">{activeEtiquetaDrawerProduct.empresaFornecedora || activeEtiquetaDrawerProduct.marca || 'Não informada'}</strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Fotos Salvas da Etiqueta e Validade se existirem */}
+              {(activeEtiquetaDrawerProduct.fotoLote || activeEtiquetaDrawerProduct.validadeFoto || activeEtiquetaDrawerProduct.fotoPrincipal) && (
+                <div className="space-y-2">
+                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider block">Registros Fotográficos</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {activeEtiquetaDrawerProduct.fotoLote && (
+                      <div className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-1">
+                        <span className="text-[7.5px] font-black text-slate-500 uppercase block">Foto do Lote / Etiqueta</span>
+                        <img
+                          src={activeEtiquetaDrawerProduct.fotoLote}
+                          alt="Foto do Lote"
+                          className="w-full h-24 object-cover rounded-lg border border-slate-200"
+                          referrerPolicy="no-referrer"
+                        />
+                      </div>
+                    )}
+
+                    {activeEtiquetaDrawerProduct.validadeFoto && (
+                      <div className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-1">
+                        <span className="text-[7.5px] font-black text-slate-500 uppercase block">Foto da Validade</span>
+                        <img
+                          src={activeEtiquetaDrawerProduct.validadeFoto}
+                          alt="Foto da Validade"
+                          className="w-full h-24 object-cover rounded-lg border border-slate-200"
+                          referrerPolicy="no-referrer"
+                        />
+                      </div>
+                    )}
+
+                    {!activeEtiquetaDrawerProduct.fotoLote && !activeEtiquetaDrawerProduct.validadeFoto && activeEtiquetaDrawerProduct.fotoPrincipal && (
+                      <div className="col-span-2 p-2 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-1">
+                        <span className="text-[7.5px] font-black text-slate-500 uppercase block">Foto Principal</span>
+                        <img
+                          src={activeEtiquetaDrawerProduct.fotoPrincipal}
+                          alt="Foto Principal"
+                          className="w-full h-32 object-cover rounded-lg border border-slate-200"
+                          referrerPolicy="no-referrer"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Rodapé da Coluna */}
+            <div className="p-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActiveEtiquetaDrawerProduct(null)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white font-black text-[10px] uppercase tracking-wider rounded-xl transition-all border-0 cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
 
   </div>
   );
