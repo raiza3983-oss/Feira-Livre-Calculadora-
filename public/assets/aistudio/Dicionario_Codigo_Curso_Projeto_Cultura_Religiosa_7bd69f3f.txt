@@ -1,0 +1,272 @@
+DICIONÁRIO DO CÓDIGO DO PROJETO DE CULTURA RELIGIOSA
+
+Nomes usados no código do curso e no aplicativo, com tradução para o português brasileiro.
+
+1. CORES E APARÊNCIA
+color = cor
+background = fundo
+backgroundColor = cor de fundo
+header = cabeçalho
+headerBackground = fundo do cabeçalho
+footer = rodapé
+card = cartão
+cardBackground = fundo do cartão
+fontSize = tamanho da fonte
+fontWeight = peso da fonte
+borderColor = cor da borda
+padding = preenchimento
+margin = margem
+
+2. ELEMENTOS DA INTERFACE
+button = botão
+input = campo de entrada
+label = rótulo
+value = valor
+name = nome
+id = identificador
+title = título
+description = descrição
+address = endereço
+
+3. USUÁRIO E PERFIL
+user = usuário
+users = usuários
+profile = perfil
+usuarioAtual = usuário atual
+usuarioLogadoId = ID do usuário logado
+usuarioEncontrado = usuário encontrado
+usuariosSalvos = usuários salvos
+listaUsuarios = lista de usuários
+name = nome
+city = cidade
+cidade = cidade
+role = função
+funcao = função
+bio = biografia
+ativo = ativo
+culturalPoints = pontos culturais
+hashtags = hashtags
+
+4. LOGIN E SAÍDA
+login = entrada / login
+logout = saída
+isLoggedIn = está logado
+isLoginOpen = login está aberto
+onLogin = ao fazer login
+onLogout = ao sair
+onLoginSucesso = ao fazer login com sucesso
+idNormalizado = ID normalizado
+
+5. ATENDIMENTO AO PÚBLICO
+AtendimentoPublico = Atendimento ao Público
+MensagemAtendimento = Mensagem de Atendimento
+atendimentos = atendimentos
+novoAtendimento = novo atendimento
+assunto = assunto
+mensagem = mensagem
+resposta = resposta
+respondidaPor = respondida por
+status = situação / status
+aberto = aberto
+em_andamento = em andamento
+respondido = respondido
+encerrado = encerrado
+
+6. ADMINISTRAÇÃO
+AdministracaoApp = Administração do aplicativo
+LoginAtendente = Login do atendente
+ID_ADMINISTRACAO = ID da administração
+atendente = pessoa responsável pelo atendimento
+admin = administrador
+administration = administração
+respond = responder
+delete = excluir
+search = pesquisar
+open = abrir / aberto
+close = fechar / encerrar
+
+7. IGREJAS, COMUNIDADES E ATIVIDADES
+church = igreja
+churches = igrejas
+community = comunidade
+communities = comunidades
+event = evento
+events = eventos
+retreat = retiro
+donation = doação
+donations = doações
+support = atendimento / suporte
+volunteer = voluntário
+partner = parceiro
+partners = parceiros
+visitor = visitante
+religious = religioso(a)
+organization = organização
+project = projeto
+travel = viagem
+group = grupo
+fair = feira
+
+8. REACT — COMPONENTES
+component = componente
+components = componentes
+props = propriedades
+children = filhos / conteúdo interno
+state = estado
+setState = definir o estado
+useState = usar estado
+useEffect = usar efeito
+context = contexto
+Provider = provedor
+render = renderizar
+return = retornar
+function = função
+class = classe
+constructor = construtor
+import = importar
+export = exportar
+default = padrão
+
+9. EVENTOS DO REACT
+onClick = ao clicar
+onChange = ao alterar
+onSubmit = ao enviar
+preventDefault = impedir o comportamento padrão
+handleSubmit = lidar com o envio
+handleClick = lidar com o clique
+handleChange = lidar com a alteração
+
+10. LISTAS E ARRAYS
+map() = mapear cada item da lista
+filter() = filtrar
+find() = encontrar
+length = tamanho / quantidade
+item = item
+prev = anterior
+next = próximo
+prevState = estado anterior
+array = lista
+object = objeto
+
+11. NAVEGAÇÃO COM REACT ROUTER
+Router = roteador
+Route = rota
+BrowserRouter = roteador do navegador
+Routes = rotas
+Link = link
+Outlet = saída / conteúdo da rota
+navigate = navegar
+path = caminho
+/perfil = caminho do perfil
+/atendimento = caminho do atendimento
+
+12. TEMA DO APLICATIVO
+temaAtual = tema atual
+temaClaro = tema claro
+temaEscuro = tema escuro
+alternarTema = alternar tema
+isEscuro = está escuro
+background = fundo
+headerBackground = fundo do cabeçalho
+cardBackground = fundo do cartão
+
+13. ARMAZENAMENTO LOCAL
+localStorage = armazenamento local
+getItem = obter item
+setItem = salvar / definir item
+removeItem = remover item
+JSON.parse = interpretar JSON
+JSON.stringify = transformar em JSON
+
+14. JAVASCRIPT E TYPESCRIPT
+true = verdadeiro
+false = falso
+null = nulo / sem valor
+undefined = não definido
+if = se
+else = senão
+const = constante
+let = variável
+try = tentar
+catch = capturar erro
+interface = interface / estrutura
+string = texto
+number = número
+boolean = verdadeiro ou falso
+function = função
+return = retornar
+
+15. TERMOS DO CÓDIGO QUE APARECEM COM FREQUÊNCIA
+handle = lidar com
+update = atualizar
+add = adicionar
+remove = remover
+delete = excluir
+create = criar
+save = salvar
+load = carregar
+find = encontrar
+filter = filtrar
+list = lista
+current = atual
+new = novo
+saved = salvo
+success = sucesso
+error = erro
+message = mensagem
+date = data
+time = horário
+location = localização
+price = preço
+free = gratuito
+online = online
+name = nome
+type = tipo
+category = categoria
+description = descrição
+
+EXEMPLOS NO FORMATO DO CURSO
+
+1: color = cor
+2: background = fundo
+3: backgroundColor = cor de fundo
+4: header = cabeçalho
+5: button = botão
+6: input = campo de entrada
+7: user = usuário
+8: users = usuários
+9: profile = perfil
+10: login = entrada / login
+11: logout = saída
+12: message = mensagem
+13: status = situação / status
+14: city = cidade
+15: role = função
+16: description = descrição
+17: event = evento
+18: community = comunidade
+19: donation = doação
+20: support = atendimento / suporte
+21: component = componente
+22: props = propriedades
+23: state = estado
+24: useState = usar estado
+25: useEffect = usar efeito
+26: onClick = ao clicar
+27: onChange = ao alterar
+28: onSubmit = ao enviar
+29: map() = mapear
+30: filter() = filtrar
+31: find() = encontrar
+32: localStorage = armazenamento local
+33: getItem = obter item
+34: setItem = salvar item
+35: delete = excluir
+36: search = pesquisar
+37: Router = roteador
+38: Route = rota
+39: Link = link
+40: navigate = navegar
+
+Observação:
+Esta lista reúne os nomes e termos usados no código do curso e nos códigos que criamos para o Projeto de Cultura Religiosa, mantendo os termos de programação em inglês e colocando ao lado o significado em português brasileiro.

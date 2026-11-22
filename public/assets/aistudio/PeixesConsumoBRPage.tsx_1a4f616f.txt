@@ -1,0 +1,23 @@
+import React, { useMemo, useState } from 'react';
+import { PEIXES_CONSUMO_BR } from '../data/peixesConsumoBR';
+
+export default function PeixesConsumoBRPage() {
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const peixesFiltrados = useMemo(() => PEIXES_CONSUMO_BR.filter((peixe) =>
+    `${peixe.name} ${peixe.scientificName ?? ''}`.toLowerCase().includes(search.toLowerCase())
+  ), [search]);
+  const peixeSelecionado = PEIXES_CONSUMO_BR.find((peixe) => peixe.id === selected);
+  return <section className="peixes-consumo-br">
+    <h2>Peixes comercializados para consumo no Brasil</h2>
+    <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar peixe" aria-label="Pesquisar peixe" />
+    <p>{peixesFiltrados.length} espécies/entradas no catálogo</p>
+    <div className="fish-grid">
+      {peixesFiltrados.map((peixe) => <button key={peixe.id} type="button" onClick={() => setSelected(peixe.id)}>
+        {peixe.imagePath ? <img src={peixe.imagePath} alt={`Ilustração de ${peixe.name}`} loading="lazy" /> : <div className="image-placeholder">Imagem ainda não adicionada</div>}
+        <strong>{peixe.name}</strong><small>{peixe.scientificName ?? 'Nome científico pendente de validação'}</small>
+      </button>)}
+    </div>
+    {peixeSelecionado && <dialog open><button onClick={() => setSelected(null)}>Fechar</button><h3>{peixeSelecionado.name}</h3><p>{peixeSelecionado.scientificName}</p>{peixeSelecionado.imagePath && <img src={peixeSelecionado.imagePath} alt={peixeSelecionado.name}/>}<p>ID: {peixeSelecionado.id}</p><p>Imagem ID: {peixeSelecionado.imageId ?? 'pendente'}</p></dialog>}
+  </section>;
+}

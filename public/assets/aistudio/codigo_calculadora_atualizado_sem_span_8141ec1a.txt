@@ -1,0 +1,829 @@
+        {activeTab === 'calculator' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-8 space-y-6">
+            <div id="calculator-main-card" className="bg-white rounded-[32px] p-6 md:p-8 shadow-sm border border-slate-100 space-y-8">
+              {/* Tipo de Comércio */}
+              <div className="space-y-4">
+                <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">SUA LOJA</label>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {SHOP_TYPES.map((type) => {
+                    const Icon = type.icon;
+                    const isActive = shopType === type.id;
+                    return (
+                      <button
+                        id={`shop-type-${type.id}`}
+                        key={type.id}
+                        onClick={() => setShopType(type.id)}
+                        className={cn(
+                          'flex flex-col items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-300',
+                          isActive
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-600'
+                            : 'border-slate-50 bg-white text-slate-400 hover:border-slate-200 opacity-60'
+                        )}
+                      >
+                        <Icon size={20} />
+                        
+                          {type.label}
+                        
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                {/* Nome do Produto */}
+                <div className="flex flex-col gap-2 relative">
+                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Produto Selecionado</label>
+                  <div className="relative group">
+                    <input
+                      id="product-name-input"
+                      type="text"
+                      placeholder="Ex: Tomate Cereja, Batata Doce..."
+                      value={productName}
+                      onFocus={() => setShowCalcProductDropdown(true)}
+                      onChange={(e) => {
+                        setProductName(e.target.value);
+                        setShowCalcProductDropdown(true);
+                      }}
+                      className="w-full p-5 bg-slate-50 border-2 border-transparent rounded-[20px] focus:border-emerald-500 focus:bg-white outline-none transition-all font-bold text-slate-800 placeholder:text-slate-300 shadow-inner"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCalcProductDropdown(!showCalcProductDropdown)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition flex items-center justify-center p-1 cursor-pointer"
+                    >
+                      <ChevronDown size={20} className={cn("transition-transform duration-200", showCalcProductDropdown ? "rotate-180" : "")} />
+                    </button>
+                  </div>
+
+                  {showCalcProductDropdown && (
+                    <>
+                      {/* Invisible backdrop to capture outside clicks */}
+                      <div 
+                        className="fixed inset-0 z-40" 
+                        onClick={() => setShowCalcProductDropdown(false)} 
+                      />
+                      <div className="absolute z-50 left-0 right-0 top-full mt-2 max-h-72 overflow-y-auto bg-white border border-slate-200 rounded-[20px] shadow-2xl divide-y divide-slate-100 p-2 animate-in fade-in slide-in-from-top-2 duration-150">
+                        <div className="p-2 border-b border-slate-50 font-black text-[9px] text-slate-400 flex items-center justify-between sticky top-0 bg-white z-10">
+                          PRODUTOS CADASTRADOS & ESTOQUE
+                          <button 
+                            type="button" 
+                            onClick={() => setShowCalcProductDropdown(false)}
+                            className="text-[10px] text-rose-500 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-md transition font-bold"
+                          >
+                            Fechar
+                          </button>
+                        </div>
+                        <div className="divide-y divide-slate-50">
+                          {(() => {
+                            const filtered = products.filter(p => 
+                              p.name.toLowerCase().includes(productName.toLowerCase())
+                            );
+
+                            if (filtered.length === 0) {
+                              return (
+                                <div className="p-4 text-center">
+                                  
+                                    Adicionar "{productName || 'Novo Produto'}" como produto avulso.
+                                  
+                                </div>
+                              );
+                            }
+
+                            return filtered.map((p) => {
+                              const q0 = p.quantity || 0;
+                              const m = p.salesMerchandiseQty || 0;
+
+                              let totalSold = 0;
+                              if (m <= 0) {
+                                const totalSoldInHistory = salesHistory.reduce((acc, sale) => {
+                                  if (!sale?.items) return acc;
+
+                                  const soldInSale = sale.items
+                                    .filter((item: any) => (item.name || '').trim().toLowerCase() === p.name.trim().toLowerCase())
+                                    .reduce(
+                                      (sum: number, item: any) =>
+                                        sum + Number(item.quantity || 0),
+                                      0
+                                    );
+
+                                  return acc + soldInSale;
+                                }, 0);
+
+                                const totalInCurrentCart = items.reduce((acc, item) => {
+                                  if (editingItemId && item.id === editingItemId) return acc;
+                                  if (item.name.trim().toLowerCase() === p.name.trim().toLowerCase()) {
+                                      return acc + (item.quantity || 0);
+                                  }
+                                  return acc;
+                                }, 0);
+
+                                totalSold = totalSoldInHistory + totalInCurrentCart;
+                              } else {
+                                const totalSoldInHistory = salesHistory.reduce((acc, sale) => {
+                                  if (!sale?.items) return acc;
+                                  return acc + obterTotalMercadoriaVendida(p, sale.items);
+                                }, 0);
+
+                                const totalInCurrentCart = obterTotalMercadoriaVendida(
+                                  p,
+                                  items.filter(item => !(editingItemId && item.id === editingItemId))
+                                );
+
+                                totalSold = totalSoldInHistory + totalInCurrentCart;
+                              }
+
+                              const { remainingQty, remainingStockItem } = calcularEstoque(q0, m, totalSold);
+
+                              const hasStock = m <= 0 ? (remainingQty > 0) : (remainingQty > 0 || remainingStockItem > 0);
+
+                              return (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setProductName(p.name);
+                                    if (p.unit) setUnit(p.unit as any);
+                                    if (p.weightPerUnit !== undefined) setWeightPerUnit(p.weightPerUnit);
+                                    const priceToUse = (p.salePrice !== undefined && p.salePrice > 0) ? p.salePrice : p.costPrice;
+                                    if (priceToUse) setPrice(priceToUse);
+                                    if (p.segmento) {
+                                      setSegmento(p.segmento);
+                                      setSegmentoSearch(p.segmento);
+                                    } else {
+                                      setSegmento('');
+                                      setSegmentoSearch('');
+                                    }
+                                    if (p.tamanho) {
+                                      setTamanho(p.tamanho);
+                                    } else {
+                                      setTamanho('');
+                                    }
+                                    if (p.comercialUnit) {
+                                      setComercialUnit(p.comercialUnit);
+                                    } else {
+                                      setComercialUnit('');
+                                    }
+                                    if (p.comercialText) {
+                                      setComercialText(p.comercialText);
+                                    } else {
+                                      setComercialText('');
+                                    }
+                                    setShowCalcProductDropdown(false);
+                                    setTimeout(() => {
+                                      document.getElementById('price-input')?.focus();
+                                    }, 50);
+                                  }}
+                                  className="w-full text-left font-semibold text-xs text-slate-700 p-3 hover:bg-emerald-50 hover:text-emerald-800 transition-colors flex items-center justify-between border-0 bg-transparent rounded-xl cursor-pointer"
+                                >
+                                  <div className="flex flex-col gap-0.5">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      
+                                      {p.name}
+                                      {p.tamanho && (
+                                        
+                                          {p.tamanho}
+                                        
+                                      )}
+                                    </div>
+                                    
+                                    Venda: R$ {(p.salePrice || p.costPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • {remainingQty <= 1 ? 'Quantidade' : 'Quantidades'}: {remainingQty}
+                                    
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    
+                                      Estoque: {remainingStockItem}
+                                    
+                                  </div>
+                                </button>
+                              );
+                            });
+                          })()}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Preço Base */}
+                <div className="flex flex-col gap-2">
+                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Valor do Produto</label>
+                  <div className="relative">
+                    R$
+                    <input
+                      id="price-input"
+                      type="number"
+                      placeholder="0,00"
+                      value={price || ''}
+                      onChange={(e) => setPrice(Number(e.target.value))}
+                      className="w-full p-5 pl-16 bg-slate-50 border-2 border-transparent rounded-[20px] focus:border-emerald-500 focus:bg-white outline-none font-black text-2xl text-slate-900 shadow-inner"
+                    />
+                  </div>
+                </div>
+
+                {/* Unidade de Venda */}
+                <div className="flex flex-col gap-3">
+                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">MERCADORIAS DE VENDAS</label>
+                  <div className="grid grid-cols-3 md:grid-cols-5 gap-3">
+                    {UNITS.map((u) => {
+                      const Icon = u.icon;
+                      const isActive = unit === u.id;
+                      return (
+                        <button
+                          key={u.id}
+                          onClick={() => {
+                            setUnit(u.id as any);
+                            // Sugestão de peso padrão ao mudar a unidade manualmente pelo usuário
+                            switch (u.id) {
+                              case 'kg':
+                                setWeightPerUnit(1);
+                                break;
+                              case 'gram':
+                                setWeightPerUnit(1000);
+                                break;
+                              default:
+                                setWeightPerUnit(1);
+                            }
+                          }}
+                          className={cn(
+                            "flex flex-col items-center justify-center gap-2 p-4 rounded-2xl border-2 transition-all duration-200",
+                            isActive 
+                              ? "border-emerald-500 bg-white text-emerald-600 shadow-md ring-4 ring-emerald-50" 
+                              : "border-slate-50 bg-slate-50 text-slate-400 opacity-60 hover:opacity-100"
+                          )}
+                        >
+                          <Icon size={20} />
+                          {u.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Calculadora de Peso/Quantidade */}
+                <div className="space-y-4 pt-6 border-t border-slate-100">
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
+                       <Calculator size={14} className="text-emerald-500" /> Calculadora de Peso/Quantidade
+                    </h3>
+                  </div>
+
+                  <div className="bg-slate-50/80 rounded-[24px] p-6 border-2 border-slate-100 space-y-6">
+                    <div className="flex items-center justify-between px-1 mb-2">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 bg-blue-50 rounded-lg flex items-center justify-center text-blue-500">
+                          <Hash size={16} />
+                        </div>
+                        Balança Digital
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-2">
+                        <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">QUANTIDADE</label>
+                        <input
+                          id="quantity-input"
+                          type="number"
+                          value={quantity}
+                          onChange={(e) => setQuantity(Number(e.target.value))}
+                          className="w-full p-4 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-black text-xl text-slate-800 shadow-sm"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">
+                          {obterLabelMedida(1, unit).toUpperCase()}
+                        </label>
+                        <div className="relative group">
+                          <input
+                            id="weight-per-unit-input"
+                            type="number"
+                            step="1"
+                            value={weightPerUnit || 0}
+                            onChange={(e) => setWeightPerUnit(Number(e.target.value))}
+                            className="w-full p-4 pr-12 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-black text-xl text-slate-800 shadow-sm"
+                          />
+                          
+                            {getUnitAbbreviation(unit)}
+                          
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Dinâmica de Comercialização Opcional */}
+                    <div className="space-y-3 pt-4 border-t border-slate-200 pb-2 relative">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          Comercialização Opcional
+                          Personalize
+                        </div>
+                        {segmento && (
+                          <button 
+                            type="button" 
+                            onClick={() => { setSegmento(''); setSegmentoSearch(''); }}
+                            className="text-[9px] font-bold text-rose-500 hover:text-rose-700 transition"
+                          >
+                            Limpar Categoria
+                          </button>
+                        )}
+                      </div>
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Menu Comercialização</label>
+                          <select
+                            id="comercial-unit-select"
+                            value={comercialUnit}
+                            onChange={(e) => setComercialUnit(e.target.value)}
+                            className="w-full p-4 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-bold text-sm text-slate-700 shadow-sm focus:border-emerald-500 transition-colors"
+                          >
+                            <option value="">Nenhuma opção selecionada</option>
+                            <option value="grama">Grama</option>
+                            <option value="quilo">Quilo</option>
+                            <option value="saco">Saco</option>
+                            <option value="unidade">Unidade</option>
+                            <option value="caixa">Caixa</option>
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Peso ou Medida</label>
+                          <input
+                            id="comercial-text-input"
+                            type="text"
+                            placeholder=""
+                            value={comercialText}
+                            onChange={(e) => setComercialText(e.target.value)}
+                            disabled={!comercialUnit}
+                            className="w-full p-4 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-bold text-sm text-slate-800 shadow-sm focus:border-emerald-500 transition-colors disabled:opacity-50 disabled:bg-slate-50"
+                          />
+                        </div>
+
+                        <div className="space-y-1 relative">
+                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Menu Comercialização Categoria</label>
+                          <div className="relative">
+                            <input
+                              type="text"
+                              placeholder="Pesquisar Categoria"
+                              value={showSegmentoDropdown ? segmentoSearch : (segmento || "")}
+                              onFocus={() => {
+                                setShowSegmentoDropdown(true);
+                                setSegmentoSearch(segmento);
+                              }}
+                              onChange={(e) => {
+                                setSegmentoSearch(e.target.value);
+                              }}
+                              className="w-full p-4 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-bold text-sm text-slate-800 shadow-sm focus:border-emerald-500 transition-colors"
+                            />
+                            <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                              <Search size={16} className="text-slate-400" />
+                            </div>
+                          </div>
+
+                          {showSegmentoDropdown && (
+                            <div className="absolute z-50 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl overflow-x-hidden divide-y divide-slate-100">
+                              <div className="p-2 border-b border-slate-100 font-bold text-[9px] text-slate-400 bg-slate-50">
+                                SELECIONE A CATEGORIA:
+                              </div>
+                              <div className="divide-y divide-slate-50">
+                                {SEGM_OPTIONS.filter((opt) => 
+                                  opt.toLowerCase().includes(segmentoSearch.toLowerCase())
+                                ).map((opt) => (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    onClick={() => {
+                                      setSegmento(opt);
+                                      setSegmentoSearch(opt);
+                                      setShowSegmentoDropdown(false);
+                                    }}
+                                    className="w-full text-left font-semibold text-xs text-slate-700 px-4 py-2.5 hover:bg-emerald-50 hover:text-emerald-800 transition-colors duration-150 flex items-center justify-between cursor-pointer border-0 bg-transparent"
+                                  >
+                                    {opt}
+                                    {segmento === opt && (
+                                      
+                                    )}
+                                  </button>
+                                ))}
+                                {SEGM_OPTIONS.filter((opt) => 
+                                  opt.toLowerCase().includes(segmentoSearch.toLowerCase())
+                                ).length === 0 && (
+                                  <div className="p-4 text-center text-xs text-slate-400 italic">
+                                    Nenhuma categoria encontrada...
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Nova coluna menu Tamanho abaixo das outras */}
+                      <div className="mt-3.5 pt-3.5 border-t border-slate-100/50">
+                        <div className="space-y-1 max-w-sm">
+                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1 block">Tamanho</label>
+                          <select
+                            id="tamanho-select"
+                            value={tamanho}
+                            onChange={(e) => setTamanho(e.target.value)}
+                            className="w-full p-4 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-bold text-sm text-slate-700 shadow-sm focus:border-emerald-500 transition-colors"
+                          >
+                            <option value="">Nenhum tamanho selecionado</option>
+                            <option value="GRANDE (G)">GRANDE (G)</option>
+                            <option value="MÉDIO (M)">MÉDIO (M)</option>
+                            <option value="PEQUENO (P)">PEQUENO (P)</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {comercialUnit && (
+                        <p className="text-[9px] text-slate-400 italic font-medium ml-1">
+                          Exibição no produto: 
+                            {formatarComercializacao(comercialUnit, comercialText)}
+                          
+                        </p>
+                      )}
+
+                      {showSegmentoDropdown && (
+                        <div 
+                          className="fixed inset-0 z-40 outline-none" 
+                          onClick={() => setShowSegmentoDropdown(false)}
+                        />
+                      )}
+                    </div>
+
+                    <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                      <p className="text-[10px] font-bold text-blue-600 text-center">
+                        RESULTADO DA DIVULGAÇÃO: 
+                          {unit === 'gram' 
+                            ? "com base no peso por 1 quilo, os valores são calculados para gramas."
+                            : `Este produto será divulgado como: por ${UNITS.find(u => u.id === unit)?.label.toLowerCase() || unit}`
+                          }
+                        
+                      </p>
+                    </div>
+
+                    {editingItemId ? (
+                      <div className="flex flex-col sm:flex-row gap-3">
+                        <button
+                          onClick={addItem}
+                          className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-sm uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-100"
+                        >
+                          <Pencil size={18} /> Salvar Alterações
+                        </button>
+                        <button
+                          onClick={cancelEdit}
+                          className="w-full sm:w-auto py-4 px-6 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-2xl font-black text-xs uppercase tracking-widest transition-all"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={addItem}
+                        className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-sm uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-[0_4px_12px_rgba(0,0,0,0.08)]"
+                      >
+                        <Plus size={18} /> Adicionar ao Cálculo
+                      </button>
+                    )}
+
+                    {/* Lista de Produtos Adicionados */}
+                    {items.length > 0 && (
+                      <div className="pt-6 border-t border-slate-200">
+                        <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1 block mb-4">Produtos nos Cálculos</label>
+                        <div className="space-y-3">
+                          {items.map((item, index) => (
+                            <div key={item.id} className={cn(
+                              "flex items-center justify-between p-4 rounded-2xl border transition-all hover:shadow-md",
+                              editingItemId === item.id 
+                                ? "border-amber-400 bg-amber-50/40 shadow-inner" 
+                                : "bg-white border-slate-100 shadow-sm"
+                            )}>
+                              <div className="flex flex-col gap-0.5">
+                                
+                                  {index + 1}. {item.name}
+                                  
+                                  
+                                    <button
+                                      onClick={() => startEditItem(item)}
+                                      title="Editar Produto"
+                                      className={cn(
+                                        "w-6 h-6 flex items-center justify-center rounded-md transition-colors",
+                                        editingItemId === item.id 
+                                          ? "text-amber-600 bg-amber-100" 
+                                          : "text-slate-400 hover:text-emerald-600 hover:bg-emerald-50"
+                                      )}
+                                    >
+                                      <Pencil size={11} />
+                                    </button>
+                                    <button
+                                      onClick={() => setItemToDelete(item.id)}
+                                      title="Excluir Produto"
+                                      className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-red-500 rounded-md transition-colors bg-transparent border-0"
+                                    >
+                                      <X size={11} />
+                                    </button>
+                                  
+
+                                  {editingItemId === item.id && (
+                                    
+                                      Editando
+                                    
+                                  )}
+                                
+                                <div className="flex flex-col text-[9px] uppercase font-bold text-slate-500 gap-0.5">
+                                  {item.quantity <= 1 ? "Quantidade" : "Quantidades"}: {item.quantity}
+                                  {obterLabelMedida(item.weightPerUnit, item.unit)}: {formatarMercadoria(item.weightPerUnit, item.unit)}
+                                  {item.comercializacao && (
+                                    Comercialização: {item.comercializacao}
+                                  )}
+                                  {item.segmento && (
+                                    Categoria: {formatCategoryDisplay(item.segmento)}
+                                  )}
+                                  {item.tamanho && (
+                                    Tamanho: {item.tamanho}
+                                  )}
+                                  Valor do Produto: {formatarMercadoria(item.unit === 'gram' ? 1000 : 1, item.unit)} — R$ {item.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 md:gap-4 shrink-0">
+                                R$ {item.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal de Exclusão (Sim/Não) */}
+            <AnimatePresence>
+              {itemToDelete && (
+                <motion.div 
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-transparent"
+                  onClick={() => setItemToDelete(null)}
+                >
+                  <motion.div 
+                    initial={{ scale: 0.9, opacity: 0, y: 20 }}
+                    animate={{ scale: 1, opacity: 1, y: 0 }}
+                    exit={{ scale: 0.9, opacity: 0, y: 20 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="bg-white rounded-[40px] p-10 w-full max-w-sm shadow-[0_20px_60px_rgba(0,0,0,0.15)] border border-slate-100 pointer-events-auto"
+                  >
+                    <div className="flex flex-col items-center text-center space-y-6">
+                      <div className="text-red-500 mb-2">
+                        <X size={48} />
+                      </div>
+                      <div className="space-y-2">
+                        <h3 className="text-2xl font-black text-slate-900 tracking-tight">Excluir Item?</h3>
+                        <p className="text-sm text-slate-500 font-medium px-4">
+                          Deseja remover "{items.find(i => i.id === itemToDelete)?.name}" da lista de cálculos?
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 w-full pt-4">
+                        <button
+                          onClick={() => removeItem(itemToDelete)}
+                          className="py-3 px-4 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-bold text-sm tracking-wider transition-colors border-0 shadow-none text-center flex items-center justify-center justify-self-center w-full"
+                        >
+                          Sim
+                        </button>
+                        <button
+                          onClick={() => setItemToDelete(null)}
+                          className="py-3 px-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-bold text-sm tracking-wider transition-colors border-0 shadow-none text-center flex items-center justify-center justify-self-center w-full"
+                        >
+                          Não
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Cálculo de Troco Estilo Dark */}
+            <div 
+              id="change-calculator-card" 
+              className="bg-slate-900 p-8 rounded-[32px] shadow-xl text-white flex flex-col md:flex-row items-center justify-between gap-8 transition-all duration-300"
+            >
+              <div className="flex items-center gap-4 w-full md:w-auto">
+                <div 
+                  className="w-14 h-14 rounded-2xl flex items-center justify-center text-emerald-400 shrink-0"
+                  style={{ boxShadow: 'none', filter: 'none', background: '#1e293b' }}
+                >
+                  <Banknote size={28} style={{ boxShadow: 'none', filter: 'none' }} />
+                </div>
+                <div className="w-full">
+                  <label className="text-[10px] font-bold uppercase tracking-widest opacity-50 block mb-1">Valor Recebido</label>
+                  <div className="relative">
+                    R$
+                    <input
+                      id="amount-received-input"
+                      type="number"
+                      placeholder="0,00"
+                      value={amountReceived || ''}
+                      onChange={(e) => setAmountReceived(Number(e.target.value))}
+                      className="w-full bg-transparent border-none pl-8 p-0 text-3xl font-black focus:outline-none placeholder:text-white/10"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div id="change-display" className="text-center md:text-right w-full md:w-auto min-w-[120px]">
+                <label className="text-[10px] font-bold uppercase tracking-widest opacity-50 block mb-1">Troco Sugerido</label>
+                <div className={cn('text-3xl font-black transition-colors', amountReceived >= total ? 'text-emerald-400' : 'text-red-400/80')}>
+                  R$ {Math.max(0, amountReceived - total).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </div>
+                {amountReceived > 0 && amountReceived < total && (
+                  <p className="text-[8px] font-bold text-red-400/60 uppercase mt-1">Valor abaixo do total</p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Coluna Direita: Resumo */}
+          <div className="lg:col-span-4 space-y-6 w-full max-w-full overflow-hidden" style={{ width: '100%', maxWidth: '100%' }}>
+            <div 
+              id="total-card" 
+              className="w-full max-w-full bg-emerald-600 rounded-[40px] p-6 md:p-8 text-white shadow-md flex flex-col h-fit relative overflow-hidden"
+              style={{ 
+                willChange: 'auto', 
+                transform: 'none', 
+                backfaceVisibility: 'hidden',
+                position: 'relative',
+                overflow: 'hidden',
+                width: '100%',
+                maxWidth: '100%'
+              }}
+            >
+              <div className="relative z-10 w-full max-w-full overflow-hidden flex flex-col" style={{ width: '100%', maxWidth: '100%' }}>
+                <div className="flex items-center gap-2 mb-8 shrink-0">
+                  <div className="w-7 h-7 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
+                    <CheckCircle size={14} />
+                  </div>
+                  Resumo da Venda
+                </div>
+
+                {/* Nome do Cliente Opcional */}
+                <div className="space-y-1.5 mb-6 bg-white/10 p-3.5 rounded-2xl border border-white/10 w-full max-w-full overflow-hidden" style={{ width: '100%', maxWidth: '100%', overflow: 'hidden' }}>
+                  <label className="text-[9px] font-black uppercase tracking-widest opacity-85 flex items-center gap-1.5 text-white">
+                    <User size={10} /> Nome do Cliente (Opcional)
+                  </label>
+                  <input
+                    id="client-name-input-safe"
+                    type="text"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="words"
+                    placeholder="Nome do Cliente (Opcional)"
+                    value={customerName || ""}
+                    onChange={(e) => {
+                      const val = e.target.value ?? "";
+                      setCustomerName(val);
+                    }}
+                    className="w-full bg-white/20 border-0 rounded-xl py-2 px-3 text-xs font-semibold text-white placeholder:text-white/45 focus:outline-none focus:ring-2 focus:ring-white/45 font-sans"
+                    style={{
+                      transform: 'none',
+                      transition: 'none',
+                      animation: 'none',
+                      WebkitTransform: 'none',
+                      WebkitTransition: 'none',
+                      overflow: 'hidden',
+                      width: '100%',
+                      maxWidth: '100%'
+                    }}
+                  />
+                </div>
+
+                {/* CPF/CNPJ do Cliente (Opcional) */}
+                <div className="space-y-1.5 mb-6 bg-white/10 p-3.5 rounded-2xl border border-white/10 w-full max-w-full overflow-hidden" style={{ width: '100%', maxWidth: '100%', overflow: 'hidden' }}>
+                  <label className="text-[9px] font-black uppercase tracking-widest opacity-85 flex items-center gap-1.5 text-white">
+                    <Hash size={10} /> CPF/CNPJ do Cliente (Opcional)
+                  </label>
+                  <input
+                    id="client-doc-input-safe"
+                    type="text"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    placeholder="Ex: 000.000.000-00"
+                    value={customerDoc || ""}
+                    onChange={(e) => {
+                      const val = e.target.value ?? "";
+                      setCustomerDoc(val);
+                    }}
+                    className="w-full bg-white/20 border-0 rounded-xl py-2 px-3 text-xs font-semibold text-white placeholder:text-white/45 focus:outline-none focus:ring-2 focus:ring-white/45 font-mono"
+                    style={{
+                      transform: 'none',
+                      transition: 'none',
+                      animation: 'none',
+                      WebkitTransform: 'none',
+                      WebkitTransition: 'none',
+                      overflow: 'hidden',
+                      width: '100%',
+                      maxWidth: '100%'
+                    }}
+                  />
+                </div>
+
+                <div className="mb-8 w-full max-w-full overflow-hidden">
+                  <label className="text-[11px] font-bold uppercase opacity-60 block">Total a Receber</label>
+                  <div className="flex flex-wrap items-baseline gap-1.5 mt-1 w-full max-w-full overflow-hidden">
+                    R$
+                    
+                      {(typeof total === 'number' ? total : 0).toLocaleString('pt-BR', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}
+                    
+                  </div>
+                </div>
+
+                <div className="space-y-4 pt-8 border-t border-white/20 w-full max-w-full overflow-hidden">
+                  <div className="flex flex-col gap-3 w-full max-w-full">
+                    QUANTIDADES DE ITENS
+                    <div className="space-y-2 max-h-40 overflow-y-auto pr-1 w-full max-w-full">
+                      {items.map((item, index) => {
+                        if (!item || !item.id) return null;
+                        const itemTotal = typeof item.total === 'number' ? item.total : 0;
+                        return (
+                          <div key={item.id} className="flex flex-col text-[10px] border-b border-white/10 pb-2 last:border-0 font-sans gap-0.5 w-full max-w-full overflow-hidden">
+                            <div className="flex items-center justify-between gap-2 max-w-full">
+                              
+                                {index + 1}. {item.name || "Produto"} — {item.quantity <= 1 ? "Quantidade" : "Quantidades"}: {item.quantity || 0}
+                                
+                                  <button
+                                    onClick={() => startEditItem(item)}
+                                    title="Editar Produto"
+                                    className="w-5 h-5 flex items-center justify-center rounded-md bg-white/10 hover:bg-white/20 text-white border-0 transition-colors cursor-pointer"
+                                  >
+                                    <Pencil size={9} />
+                                  </button>
+                                  <button
+                                    onClick={() => setItemToDelete(item.id)}
+                                    title="Excluir Produto"
+                                    className="w-5 h-5 flex items-center justify-center rounded-md bg-white/10 hover:bg-rose-600 text-white border-0 transition-colors cursor-pointer"
+                                  >
+                                    <X size={9} />
+                                  </button>
+                                
+                              
+                            </div>
+                            {obterLabelMedida(item.weightPerUnit || 0, item.unit || "unit")}: {formatarMercadoria(item.weightPerUnit || 0, item.unit || "unit")}
+                            {item.comercializacao && (
+                              Comercialização: {item.comercializacao}
+                            )}
+                            {item.segmento && (
+                              Categoria: {formatCategoryDisplay(item.segmento)}
+                            )}
+                            {item.tamanho && (
+                              Tamanho: {item.tamanho}
+                            )}
+                            <div className="flex flex-col ml-1 mt-1">
+                              Valor do Produto
+                              R$ {itemTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {items.length === 0 && (
+                        Aguardando produtos...
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {items.length > 0 && (
+                  <div className="space-y-1.5 mt-6 bg-white/10 p-4 rounded-2xl border border-white/10 w-full max-w-full">
+                    <label className="text-[10px] font-black uppercase tracking-widest opacity-85 flex items-center gap-1.5 text-white">
+                      <Coins size={12} /> Pagamento da Compra
+                    </label>
+                    <select
+                      value={paymentMethod}
+                      onChange={(e) => setPaymentMethod(e.target.value)}
+                      className="w-full bg-emerald-700/60 border-0 rounded-xl py-2.5 px-3 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white/40 transition-all font-sans cursor-pointer"
+                    >
+                      <option value="cartao_credito" className="text-slate-800">Cartão de Crédito</option>
+                      <option value="cartao_debito" className="text-slate-800">Cartão de Débito</option>
+                      <option value="cartao_credito_virtual" className="text-slate-800">Cartão de Crédito Virtual</option>
+                      <option value="cartao_debito_virtual" className="text-slate-800">Cartão de Débito Virtual</option>
+                      <option value="pix" className="text-slate-800">Pix</option>
+                      <option value="dinheiro" className="text-slate-800">Dinheiro</option>
+                    </select>
+                  </div>
+                )}
+
+                {items.length > 0 && (
+                  <button
+                    onClick={finishSale}
+                    className="w-full mt-4 py-3.5 bg-white hover:bg-emerald-50 text-emerald-700 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md flex items-center justify-center gap-2 font-sans shrink-0 border-0"
+                  >
+                    <CheckCircle size={16} /> Finalizar Venda (Salvar)
+                  </button>
+                )}
+              </div>
+            </div>
+
+          </div>
+        </div>
+      ) : /* demais abas */ null}

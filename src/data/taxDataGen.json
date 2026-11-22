@@ -1,0 +1,812 @@
+{
+  "robalo_flecha": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Perciformes",
+    "family": "Centropomidae",
+    "genus": "Centropomus",
+    "gbifTaxonKey": 2369643,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Centropomus undecimalis",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604607097/original.jpg",
+        "rightsHolder": "Anthony",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938440978"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604607112/original.jpg",
+        "rightsHolder": "Anthony",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938440978"
+      }
+    ]
+  },
+  "corvina": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Perciformes",
+    "family": "Sciaenidae",
+    "genus": "Micropogonias",
+    "gbifTaxonKey": 2399855,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Micropogonias furnieri",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/606032267/original.jpg",
+        "rightsHolder": "tuxini",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6131343317"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/610827863/original.jpg",
+        "rightsHolder": "Vinicius Cerutti",
+        "license": "CC0 1.0 (Domínio Público)",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6131399487"
+      }
+    ]
+  },
+  "pescada_amarela": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Perciformes",
+    "family": "Sciaenidae",
+    "genus": "Cynoscion",
+    "gbifTaxonKey": 2399991,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Cynoscion acoupa",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/633838499/original.jpg",
+        "rightsHolder": "Naseem Ali Hamid",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6188346181"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/496024851/original.jpeg",
+        "rightsHolder": "Killian Rey",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5154539168"
+      }
+    ]
+  },
+  "dourado_mar": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Perciformes",
+    "family": "Coryphaenidae",
+    "genus": "Coryphaena",
+    "gbifTaxonKey": 2381939,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Coryphaena hippurus",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605696028/original.jpg",
+        "rightsHolder": "quovadis",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938239459"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/608389004/original.jpg",
+        "rightsHolder": "Cecile Sansguilhem",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6130282738"
+      }
+    ]
+  },
+  "sardinha_verdadeira": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Clupeiformes",
+    "family": "Clupeidae",
+    "genus": "Sardinella",
+    "gbifTaxonKey": 2412794,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Sardinella brasiliensis",
+    "referenceMedia": [
+      {
+        "url": "http://isis.cmima.csic.es/aforo-result/WP-TIF/1226.1sl.tif",
+        "rightsHolder": "Carolina Siliprandi,  Carmen Wongtchowski",
+        "license": "CC-BY-NC",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/3410087903"
+      },
+      {
+        "url": "https://data.nhm.ac.uk/media/d05bda9e-c56a-4a74-9b1f-d2383ea10f63",
+        "rightsHolder": "The Trustees of the Natural History Museum, London",
+        "license": "CC BY 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/1057625223"
+      }
+    ]
+  },
+  "garoupa_verdadeira": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Perciformes",
+    "family": "Serranidae",
+    "genus": "Epinephelus",
+    "gbifTaxonKey": 2388507,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Epinephelus marginatus",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605692408/original.jpg",
+        "rightsHolder": "Juan Rodríguez",
+        "license": "CC BY 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938040544"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605610497/original.jpg",
+        "rightsHolder": "Sylvain Le Bris",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938133083"
+      }
+    ]
+  },
+  "namorado": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Perciformes",
+    "family": "Pinguipedidae",
+    "genus": "Pseudopercis",
+    "gbifTaxonKey": 2386951,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Pseudopercis numida",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/258885238/original.jpg",
+        "rightsHolder": "Diogo Luiz",
+        "license": "CC BY 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5062525291"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/258885279/original.jpg",
+        "rightsHolder": "Diogo Luiz",
+        "license": "CC BY 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5062549248"
+      }
+    ]
+  },
+  "atum_albacora": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Perciformes",
+    "family": "Scombridae",
+    "genus": "Thunnus",
+    "gbifTaxonKey": 2374013,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Thunnus albacares",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/606802869/original.jpg",
+        "rightsHolder": "piotrkz",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6130016195"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/610045577/original.jpg",
+        "rightsHolder": "Lenny Eder",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6131109486"
+      }
+    ]
+  },
+  "tainha": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Mugiliformes",
+    "family": "Mugilidae",
+    "genus": "Mugil",
+    "gbifTaxonKey": 2400654,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Mugil liza",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/666508136/original.jpg",
+        "rightsHolder": "garrotex",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6399140033"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/666508205/original.jpg",
+        "rightsHolder": "garrotex",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6399140033"
+      }
+    ]
+  },
+  "tambaqui": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Characiformes",
+    "family": "Serrasalmidae",
+    "genus": "Colossoma",
+    "gbifTaxonKey": 2353152,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Colossoma macropomum",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605814210/original.jpg",
+        "rightsHolder": "Melissa Meadows",
+        "license": "CC BY 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6131391894"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/619390509/original.jpg",
+        "rightsHolder": "Santiago Gomez",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6171155077"
+      }
+    ]
+  },
+  "pintado_surubim": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Siluriformes",
+    "family": "Pimelodidae",
+    "genus": "Pseudoplatystoma",
+    "gbifTaxonKey": 2338660,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Pseudoplatystoma corruscans",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/616905092/original.jpg",
+        "rightsHolder": "Lucas Fornero",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6162970454"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/617044001/original.jpg",
+        "rightsHolder": "Vicente",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6163286382"
+      }
+    ]
+  },
+  "pirarucu": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Osteoglossiformes",
+    "family": "Arapaimidae",
+    "genus": "Arapaima",
+    "gbifTaxonKey": 5212877,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Arapaima gigas",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/609261031/original.jpg",
+        "rightsHolder": "hambell",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6131322835"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/611288872/original.jpg",
+        "rightsHolder": "jeremdelajungle",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6235973667"
+      }
+    ]
+  },
+  "dourado_rio": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Characiformes",
+    "family": "Bryconidae",
+    "genus": "Salminus",
+    "gbifTaxonKey": 2354769,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Salminus brasiliensis",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/608774704/original.jpg",
+        "rightsHolder": "inzaenity",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6130421187"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/609072386/original.jpg",
+        "rightsHolder": "Tomás Molina Ehrman",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6130581062"
+      }
+    ]
+  },
+  "tilapia_nilo": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Perciformes",
+    "family": "Cichlidae",
+    "genus": "Oreochromis",
+    "gbifTaxonKey": 4285694,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Oreochromis niloticus",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604883815/original.jpg",
+        "rightsHolder": "kary",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938338039"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604617574/original.jpg",
+        "rightsHolder": "rauvbbj",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938708375"
+      }
+    ]
+  },
+  "tucunare_acu": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "",
+    "order": "Perciformes",
+    "family": "Cichlidae",
+    "genus": "Cichla",
+    "gbifTaxonKey": 5208147,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Cichla temensis",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/619167861/original.jpg",
+        "rightsHolder": "Carolyn Stewart",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6170885353"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/622381554/original.jpg",
+        "rightsHolder": "ilan_",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6178794667"
+      }
+    ]
+  },
+  "tubarao_mangona": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "Elasmobranchii",
+    "order": "Lamniformes",
+    "family": "Odontaspididae",
+    "genus": "Carcharias",
+    "gbifTaxonKey": 2420766,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Carcharias taurus",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604443947/original.jpg",
+        "rightsHolder": "bdhimes",
+        "license": "CC0 1.0 (Domínio Público)",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938441213"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604443938/original.jpg",
+        "rightsHolder": "bdhimes",
+        "license": "CC0 1.0 (Domínio Público)",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938441213"
+      }
+    ]
+  },
+  "tubarao_azul": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "Elasmobranchii",
+    "order": "Carcharhiniformes",
+    "family": "Carcharhinidae",
+    "genus": "Prionace",
+    "gbifTaxonKey": 2417940,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Prionace glauca",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604628038/original.jpg",
+        "rightsHolder": "Timothy Hartman",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938518759"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604628062/original.jpg",
+        "rightsHolder": "Timothy Hartman",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938518759"
+      }
+    ]
+  },
+  "cacao_frango": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "Elasmobranchii",
+    "order": "Carcharhiniformes",
+    "family": "Carcharhinidae",
+    "genus": "Rhizoprionodon",
+    "gbifTaxonKey": 2417889,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Rhizoprionodon porosus",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/651654391/original.jpg",
+        "rightsHolder": "Andrés Arturo Morel Prado",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6253194933"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/701499708/original.jpg",
+        "rightsHolder": "Mayeul Dalleau - Seanopsis",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6451756886"
+      }
+    ]
+  },
+  "raia_chita": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "Elasmobranchii",
+    "order": "Myliobatiformes",
+    "family": "Myliobatidae",
+    "genus": "Aetobatus",
+    "gbifTaxonKey": 2419231,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Aetobatus narinari",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605349382/original.jpg",
+        "rightsHolder": "samjones13",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938055951"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605482829/original.jpg",
+        "rightsHolder": "Saifudeen Muhammad",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938352516"
+      }
+    ]
+  },
+  "raia_viola": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "Elasmobranchii",
+    "order": "Rhinopristiformes",
+    "family": "Rhinobatidae",
+    "genus": "Pseudobatos",
+    "gbifTaxonKey": 9273149,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Pseudobatos percellens",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/621259955/original.jpg",
+        "rightsHolder": "coraliia",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/6178576479"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/507006824/original.jpg",
+        "rightsHolder": "Pedro Viana",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5167293599"
+      }
+    ]
+  },
+  "tartaruga_verde": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "Testudines",
+    "order": "",
+    "family": "Cheloniidae",
+    "genus": "Chelonia",
+    "gbifTaxonKey": 2442225,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Chelonia mydas",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605112839/original.jpg",
+        "rightsHolder": "staircase_wit",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938029676"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605427652/original.jpg",
+        "rightsHolder": "Jasson David Muñoz Vargas",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938044932"
+      }
+    ]
+  },
+  "tartaruga_de_pente": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "Testudines",
+    "order": "",
+    "family": "Cheloniidae",
+    "genus": "Eretmochelys",
+    "gbifTaxonKey": 8841716,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Eretmochelys imbricata",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605301983/original.jpg",
+        "rightsHolder": "Greer",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938354292"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605302875/original.jpg",
+        "rightsHolder": "Greer",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938354292"
+      }
+    ]
+  },
+  "tartaruga_cabecuda": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "Testudines",
+    "order": "",
+    "family": "Cheloniidae",
+    "genus": "Caretta",
+    "gbifTaxonKey": 8894817,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Caretta caretta",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605348625/original.jpg",
+        "rightsHolder": "Emily Palahnuk",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938248849"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605348597/original.jpg",
+        "rightsHolder": "Emily Palahnuk",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938248849"
+      }
+    ]
+  },
+  "camarao_rosa": {
+    "kingdom": "Animalia",
+    "phylum": "Arthropoda",
+    "class": "Malacostraca",
+    "order": "Decapoda",
+    "family": "Penaeidae",
+    "genus": "Penaeus",
+    "gbifTaxonKey": 2223829,
+    "taxonomicStatus": "SYNONYM",
+    "canonicalName": "Farfantepenaeus paulensis",
+    "referenceMedia": [
+      {
+        "url": "https://collections.nmnh.si.edu/media/?i=15189872&h=895",
+        "rightsHolder": "iNaturalist Community",
+        "license": "Usage Conditions Apply",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/1322586367"
+      },
+      {
+        "url": "https://collections.nmnh.si.edu/media/?i=15189871&h=894",
+        "rightsHolder": "Marine Fisheries Institute of Rio de Janeiro",
+        "license": "Usage Conditions Apply",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/1319918407"
+      }
+    ]
+  },
+  "caranguejo_uca": {
+    "kingdom": "Animalia",
+    "phylum": "Arthropoda",
+    "class": "Malacostraca",
+    "order": "Decapoda",
+    "family": "Ocypodidae",
+    "genus": "Ucides",
+    "gbifTaxonKey": 2221532,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Ucides cordatus",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605668504/original.jpg",
+        "rightsHolder": "luiza_nrc",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938618721"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605668545/original.jpg",
+        "rightsHolder": "luiza_nrc",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938618721"
+      }
+    ]
+  },
+  "siri_azul": {
+    "kingdom": "Animalia",
+    "phylum": "Arthropoda",
+    "class": "Malacostraca",
+    "order": "Decapoda",
+    "family": "Portunidae",
+    "genus": "Callinectes",
+    "gbifTaxonKey": 2225646,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Callinectes sapidus",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605675761/original.jpg",
+        "rightsHolder": "Franco Palandri",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938063785"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605675629/original.jpg",
+        "rightsHolder": "Franco Palandri",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938063785"
+      }
+    ]
+  },
+  "lagosta_vermelha": {
+    "kingdom": "Animalia",
+    "phylum": "Arthropoda",
+    "class": "Malacostraca",
+    "order": "Decapoda",
+    "family": "Palinuridae",
+    "genus": "Panulirus",
+    "gbifTaxonKey": 2221646,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Panulirus argus",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605557751/original.jpg",
+        "rightsHolder": "breanddave",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938079300"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605557754/original.jpg",
+        "rightsHolder": "breanddave",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938079300"
+      }
+    ]
+  },
+  "polvo_comum": {
+    "kingdom": "Animalia",
+    "phylum": "Mollusca",
+    "class": "Cephalopoda",
+    "order": "Octopoda",
+    "family": "Octopodidae",
+    "genus": "Octopus",
+    "gbifTaxonKey": 2289671,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Octopus vulgaris",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604834278/original.jpg",
+        "rightsHolder": "Susanne Spindler",
+        "license": "http://creativecommons.org/licenses/by-nc-nd/4.0/",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938070861"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605692122/original.jpg",
+        "rightsHolder": "Juan Rodríguez",
+        "license": "CC BY 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938110934"
+      }
+    ]
+  },
+  "lula_costa": {
+    "kingdom": "Animalia",
+    "phylum": "Mollusca",
+    "class": "Cephalopoda",
+    "order": "Myopsida",
+    "family": "Loliginidae",
+    "genus": "Doryteuthis",
+    "gbifTaxonKey": 5189697,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Doryteuthis",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/604715304/original.jpg",
+        "rightsHolder": "tdimpsey",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938027374"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/605020381/original.jpg",
+        "rightsHolder": "Seth Donaldson",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5938027831"
+      }
+    ]
+  },
+  "ostra_mangue": {
+    "kingdom": "Animalia",
+    "phylum": "Mollusca",
+    "class": "Bivalvia",
+    "order": "Ostreida",
+    "family": "Ostreidae",
+    "genus": "Crassostrea",
+    "gbifTaxonKey": 2286073,
+    "taxonomicStatus": "ACCEPTED",
+    "canonicalName": "Crassostrea rhizophorae",
+    "referenceMedia": [
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/511149224/original.jpg",
+        "rightsHolder": "Isaac Boardman",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5167236913"
+      },
+      {
+        "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/524684075/original.jpg",
+        "rightsHolder": "Julien Piolain",
+        "license": "CC BY-NC 4.0",
+        "source": "GBIF / iNaturalist",
+        "sourceUrl": "https://www.gbif.org/occurrence/5844343814"
+      }
+    ]
+  }
+}

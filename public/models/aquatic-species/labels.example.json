@@ -1,0 +1,122 @@
+[
+  {
+    "label": "Robalo-Flecha",
+    "scientificName": "Centropomus undecimalis"
+  },
+  {
+    "label": "Corvina de Linha",
+    "scientificName": "Micropogonias furnieri"
+  },
+  {
+    "label": "Pescada Amarela",
+    "scientificName": "Cynoscion acoupa"
+  },
+  {
+    "label": "Dourado-do-Mar",
+    "scientificName": "Coryphaena hippurus"
+  },
+  {
+    "label": "Sardinha-Verdadeira",
+    "scientificName": "Sardinella brasiliensis"
+  },
+  {
+    "label": "Garoupa-Verdadeira",
+    "scientificName": "Epinephelus marginatus"
+  },
+  {
+    "label": "Peixe-Namorado",
+    "scientificName": "Pseudopercis numida"
+  },
+  {
+    "label": "Atum Albacora-Laje",
+    "scientificName": "Thunnus albacares"
+  },
+  {
+    "label": "Tainha",
+    "scientificName": "Mugil liza"
+  },
+  {
+    "label": "Tambaqui da Amazônia",
+    "scientificName": "Colossoma macropomum"
+  },
+  {
+    "label": "Pintado / Surubim",
+    "scientificName": "Pseudoplatystoma corruscans"
+  },
+  {
+    "label": "Pirarucu",
+    "scientificName": "Arapaima gigas"
+  },
+  {
+    "label": "Dourado do Rio",
+    "scientificName": "Salminus brasiliensis"
+  },
+  {
+    "label": "Tilápia do Nilo",
+    "scientificName": "Oreochromis niloticus"
+  },
+  {
+    "label": "Tucunaré-Açu",
+    "scientificName": "Cichla temensis"
+  },
+  {
+    "label": "Tubarão-Mangona",
+    "scientificName": "Carcharias taurus"
+  },
+  {
+    "label": "Tubarão-Azul",
+    "scientificName": "Prionace glauca"
+  },
+  {
+    "label": "Cação-Frango",
+    "scientificName": "Rhizoprionodon porosus"
+  },
+  {
+    "label": "Raia-Chita",
+    "scientificName": "Aetobatus narinari"
+  },
+  {
+    "label": "Raia-Viola de Focinho Curto",
+    "scientificName": "Pseudobatos percellens"
+  },
+  {
+    "label": "Tartaruga-Verde (Aruanã)",
+    "scientificName": "Chelonia mydas"
+  },
+  {
+    "label": "Tartaruga-de-Pente",
+    "scientificName": "Eretmochelys imbricata"
+  },
+  {
+    "label": "Tartaruga-Cabeçuda",
+    "scientificName": "Caretta caretta"
+  },
+  {
+    "label": "Camarão-Rosa",
+    "scientificName": "Farfantepenaeus paulensis"
+  },
+  {
+    "label": "Caranguejo-Uçá",
+    "scientificName": "Ucides cordatus"
+  },
+  {
+    "label": "Siri-Azul",
+    "scientificName": "Callinectes sapidus"
+  },
+  {
+    "label": "Lagosta-Vermelha",
+    "scientificName": "Panulirus argus"
+  },
+  {
+    "label": "Polvo-Comum",
+    "scientificName": "Octopus vulgaris"
+  },
+  {
+    "label": "Lula-da-Costa",
+    "scientificName": "Doryteuthis plei"
+  },
+  {
+    "label": "Ostra-do-Mangue",
+    "scientificName": "Crassostrea rhizophorae"
+  }
+]

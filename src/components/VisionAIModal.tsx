@@ -77,7 +77,7 @@ export default function VisionAIModal({
 
   // Active product metadata
   const currentProduct = products.find(p => p.id === selectedProductId);
-  const activeMeta = selectedProductId ? (productsSmartMetadata[selectedProductId] || {}) : null;
+  const activeMeta = selectedProductId ? (productsSmartMetadata[selectedProductId] ?? null) : null;
 
   // OCR state mock-ups
   const [ocrText, setOcrText] = useState<string>('');
@@ -118,16 +118,21 @@ export default function VisionAIModal({
   useEffect(() => {
     if (selectedProductId && activeMeta) {
       setEvidenceNotes(activeMeta.observacoes || '');
-      setEvidencePhotos(activeMeta.fotosExtras || []);
+      const nextExtras = activeMeta.fotosExtras || [];
+      setEvidencePhotos(prev =>
+        prev.length === nextExtras.length && prev.every((item, idx) => item === nextExtras[idx])
+          ? prev
+          : nextExtras
+      );
       setEvidenceMainPhoto(activeMeta.fotoPrincipal || '');
       setConfQuantity(currentProduct?.quantity || 1);
     } else {
       setEvidenceNotes('');
-      setEvidencePhotos([]);
+      setEvidencePhotos(prev => (prev.length === 0 ? prev : []));
       setEvidenceMainPhoto('');
-      setConfQuantity(1);
+      setConfQuantity(currentProduct?.quantity || 1);
     }
-  }, [selectedProductId, activeMeta]);
+  }, [selectedProductId, activeMeta, currentProduct?.quantity]);
 
   // Handle detection simulation based on tabs
   useEffect(() => {
@@ -338,7 +343,7 @@ export default function VisionAIModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 bg-slate-950/80  z-50 flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-slate-900 border border-slate-800 rounded-[32px] w-full max-w-6xl overflow-hidden shadow-2xl flex flex-col md:h-[85vh] h-auto font-sans text-slate-100">
         
         {/* MODAL HEADER */}

@@ -1,0 +1,17 @@
+{
+  "name": "Identificador de Espécies Aquáticas",
+  "short_name": "Espécies Aquáticas",
+  "description": "Biblioteca e identificador offline de espécies marinhas e aquáticas brasileiras",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#061321",
+  "theme_color": "#0284c7",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}
