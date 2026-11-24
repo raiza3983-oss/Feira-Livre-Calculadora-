@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Camera, Save, History, Trash2, CheckCircle2, X, Eye, AlertTriangle, CheckSquare, Square } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Camera, Save, History, Trash2, CheckCircle2, X, Eye, AlertTriangle, CheckSquare, Square, Pencil } from 'lucide-react';
 import { CURSO_DB, buscarTermoCurso, pesquisarCurso } from '../cursoDatabase';
 
 const traduzirTermoCurso = (termo: string) => buscarTermoCurso(termo)?.significado || termo;
@@ -119,9 +119,40 @@ export const IdentificarMarinha: React.FC = () => {
     }
   });
   const [mostrarHistorico, setMostrarHistorico] = useState(false);
-  const [salvoFeedback, setSalvoFeedback] = useState(false);
+  const [salvoFeedback, setSalvoFeedback] = useState<'create' | 'update' | null>(null);
+  const [editandoId, setEditandoId] = useState<number | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
-  // Salvar histórico
+  // GET: carregar histórico do servidor e sincronizar com armazenamento local
+  useEffect(() => {
+    let ativo = true;
+    const carregarHistorico = async () => {
+      try {
+        const resp = await fetch('/api/marinha/historico');
+        if (!resp.ok) return;
+        const payload = await resp.json() as { registros?: RegistroMarinho[] };
+        const remotos = Array.isArray(payload?.registros) ? payload.registros : [];
+        if (!ativo || remotos.length === 0) return;
+
+        setHistorico((atuais) => {
+          const porId = new Map<number, RegistroMarinho>();
+          for (const item of remotos) porId.set(item.id, item);
+          for (const item of atuais) {
+            if (!porId.has(item.id)) porId.set(item.id, item);
+          }
+          return Array.from(porId.values()).sort((a, b) => b.id - a.id);
+        });
+      } catch {
+        // Segue usando o armazenamento local quando offline
+      }
+    };
+    carregarHistorico();
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  // Salvar histórico no armazenamento local
   useEffect(() => {
     try {
       localStorage.setItem('historico_marinha', JSON.stringify(historico));
@@ -192,9 +223,63 @@ export const IdentificarMarinha: React.FC = () => {
     setImagemErro('');
   };
 
-  // Salvar registro
-  const salvarRegistro = (e: React.FormEvent) => {
+  const limparFormulario = () => {
+    setEstrutura('');
+    setTamanho('');
+    setTipoEstrutura('');
+    setEspecie('');
+    setOutraEspecie('');
+    setPh('');
+    setTecnicas([]);
+    setNatureza([]);
+    setContexto('');
+    setImagem('');
+    setImagemPreview('');
+    setImagemErro('');
+    setEditandoId(null);
+  };
+
+  // POST (criar) / PUT (atualizar) registro
+  const salvarRegistro = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (editandoId !== null) {
+      const registroExistente = historico.find((r) => r.id === editandoId);
+      const registroAtualizado: RegistroMarinho = {
+        id: editandoId,
+        estrutura,
+        tamanho,
+        tipoEstrutura,
+        especie,
+        outraEspecie: outraEspecie || undefined,
+        ph,
+        tecnicas,
+        natureza,
+        contexto,
+        imagem,
+        imagemDataUrl: imagemPreview || undefined,
+        data: registroExistente?.data || new Date().toLocaleString('pt-BR'),
+      };
+
+      setHistorico((prev) =>
+        prev.map((item) => (item.id === editandoId ? registroAtualizado : item))
+      );
+
+      try {
+        await fetch(`/api/marinha/historico/${editandoId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(registroAtualizado),
+        });
+      } catch {
+        // Mantém atualizado localmente caso offline
+      }
+
+      limparFormulario();
+      setSalvoFeedback('update');
+      setTimeout(() => setSalvoFeedback(null), 3500);
+      return;
+    }
 
     const novoRegistro: RegistroMarinho = {
       id: Date.now(),
@@ -212,28 +297,54 @@ export const IdentificarMarinha: React.FC = () => {
       data: new Date().toLocaleString('pt-BR'),
     };
 
-    setHistorico([novoRegistro, ...historico]);
+    setHistorico((prev) => [novoRegistro, ...prev]);
 
-    setEstrutura('');
-    setTamanho('');
-    setTipoEstrutura('');
-    setEspecie('');
-    setOutraEspecie('');
-    setPh('');
-    setTecnicas([]);
-    setNatureza([]);
-    setContexto('');
-    setImagem('');
-    setImagemPreview('');
-    setImagemErro('');
+    try {
+      await fetch('/api/marinha/historico', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(novoRegistro),
+      });
+    } catch {
+      // Mantém salvo localmente caso offline
+    }
 
-    setSalvoFeedback(true);
-    setTimeout(() => setSalvoFeedback(false), 3500);
+    limparFormulario();
+    setSalvoFeedback('create');
+    setTimeout(() => setSalvoFeedback(null), 3500);
   };
 
-  // Excluir registro
-  const apagarRegistro = (id: number) => {
-    setHistorico(historico.filter((registro) => registro.id !== id));
+  // Preparar registro para edição (PUT)
+  const editarRegistro = (registro: RegistroMarinho) => {
+    setEditandoId(registro.id);
+    setEstrutura(registro.estrutura || '');
+    setTamanho(registro.tamanho || '');
+    setTipoEstrutura(registro.tipoEstrutura || '');
+    setEspecie(registro.especie || '');
+    setOutraEspecie(registro.outraEspecie || '');
+    setPh(registro.ph || '');
+    setTecnicas(Array.isArray(registro.tecnicas) ? registro.tecnicas : []);
+    setNatureza(Array.isArray(registro.natureza) ? registro.natureza : []);
+    setContexto(registro.contexto || '');
+    setImagem(registro.imagem || '');
+    setImagemPreview(registro.imagemDataUrl || '');
+    setImagemErro('');
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  // DELETE: excluir registro
+  const apagarRegistro = async (id: number) => {
+    setHistorico((prev) => prev.filter((registro) => registro.id !== id));
+    if (editandoId === id) {
+      limparFormulario();
+    }
+    try {
+      await fetch(`/api/marinha/historico/${id}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      // Mantém remoção local caso offline
+    }
   };
 
   const todasTecnicasMarcadas = tecnicas.length === TECNICAS_LIMPEZA.length;
@@ -243,7 +354,9 @@ export const IdentificarMarinha: React.FC = () => {
     <div className="space-y-5" data-curso={resumoCurso.nome}>
       {/* FORMULÁRIO */}
       <form
+        ref={formRef}
         onSubmit={salvarRegistro}
+        data-curso-termo={editandoId !== null ? resumoCurso.traduzirTermoCurso('update') : resumoCurso.traduzirTermoCurso('save')}
         className="rounded-3xl border border-sky-300 bg-gradient-to-br from-slate-950 via-blue-950 to-cyan-900 p-5 sm:p-7 text-white shadow-xl space-y-5"
       >
         <h2 className="text-xl font-black">
@@ -260,7 +373,7 @@ export const IdentificarMarinha: React.FC = () => {
             <input
               value={estrutura}
               onChange={(e) => setEstrutura(e.target.value)}
-              placeholder="Onde será criada?"
+              placeholder="Qual a estrutura usada?"
               className="w-full rounded-xl p-3 bg-white text-slate-900 placeholder:text-slate-400"
             />
           </div>
@@ -485,7 +598,7 @@ export const IdentificarMarinha: React.FC = () => {
                         nome: imagem || 'Imagem selecionada',
                       })
                     }
-                    className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-xs font-bold text-white cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 rounded-lg bg-transparent border border-white/30 hover:bg-white/15 px-2.5 py-1 text-xs font-bold text-white cursor-pointer transition-colors"
                   >
                     <Eye size={14} />
                     <div>Ampliar</div>
@@ -524,23 +637,44 @@ export const IdentificarMarinha: React.FC = () => {
         {salvoFeedback && (
           <div className="rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-100 px-4 py-3 text-sm font-bold flex items-center gap-2">
             <CheckCircle2 size={18} />
-            <div>Registro salvo no histórico com sucesso!</div>
+            <div>
+              {salvoFeedback === 'update'
+                ? 'Registro atualizado no histórico com sucesso!'
+                : 'Registro salvo no histórico com sucesso!'}
+            </div>
           </div>
         )}
 
-        {/* SALVAR */}
-        <button
-          type="submit"
-          className="w-full rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 p-4 font-black flex items-center justify-center gap-2 cursor-pointer transition-colors"
-        >
-          <Save size={20} />
+        {/* SALVAR / ATUALIZAR */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <button
+            type="submit"
+            data-curso-termo={editandoId !== null ? resumoCurso.traduzirTermoCurso('update') : resumoCurso.traduzirTermoCurso('save')}
+            className="flex-1 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 p-4 font-black flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          >
+            <Save size={20} />
 
-          Salvar no Histórico
-        </button>
+            {editandoId !== null ? 'Atualizar no Histórico' : 'Salvar no Histórico'}
+          </button>
+
+          {editandoId !== null && (
+            <button
+              type="button"
+              onClick={limparFormulario}
+              className="rounded-xl bg-white/15 hover:bg-white/25 text-white px-5 py-4 font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <X size={18} />
+              Cancelar
+            </button>
+          )}
+        </div>
       </form>
 
       {/* HISTÓRICO */}
-      <section className="rounded-3xl bg-white border p-5 shadow-sm space-y-4">
+      <section
+        className="rounded-3xl bg-white border p-5 shadow-sm space-y-4"
+        data-curso-termo={resumoCurso.traduzirTermoCurso('load')}
+      >
         <button
           type="button"
           onClick={() => setMostrarHistorico(!mostrarHistorico)}
@@ -562,55 +696,49 @@ export const IdentificarMarinha: React.FC = () => {
             {historico.map((registro) => (
               <article
                 key={registro.id}
-                className="rounded-2xl border border-slate-200 p-4 space-y-2 text-slate-800"
+                className="rounded-2xl border border-slate-200 p-4 space-y-3 text-slate-800"
               >
-                <h3 className="text-lg font-black">
-                  ID: {registro.especie || 'Não informado'}
-                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <strong>Estrutura:</strong> {registro.estrutura || '—'}
+                  </div>
 
-                {registro.outraEspecie && (
-                  <p>
-                    <strong>Explicações da espécie (Outro):</strong> {registro.outraEspecie}
-                  </p>
-                )}
+                  <div>
+                    <strong>Tamanho da estrutura:</strong> {registro.tamanho || '—'}
+                  </div>
 
-                <p>
-                  <strong>Estrutura:</strong> {registro.estrutura}
-                </p>
+                  <div className="md:col-span-2">
+                    <strong>Qual é a estrutura?</strong> {registro.tipoEstrutura || '—'}
+                  </div>
 
-                <p>
-                  <strong>Tamanho:</strong> {registro.tamanho}
-                </p>
+                  <div>
+                    <strong>ID — Espécie marinha:</strong> {registro.especie || '—'}
+                  </div>
 
-                <p>
-                  <strong>Qual é a estrutura:</strong> {registro.tipoEstrutura}
-                </p>
+                  <div>
+                    <strong>Outro — Especifique a espécie marinha:</strong> {registro.outraEspecie || '—'}
+                  </div>
 
-                <p>
-                  <strong>Quantidade da Criação de Espécies:</strong> {registro.ph}
-                </p>
+                  <div>
+                    <strong>Quantidade da Criação de Espécies:</strong> {registro.ph || '—'}
+                  </div>
 
-                <p>
-                  <strong>Técnica usada — Limpeza D'água:</strong> {(registro.tecnicas ?? []).join(', ') || 'Nenhuma marcada'}
-                </p>
+                  <div>
+                    <strong>Técnica usada — Limpeza D'água:</strong> {(registro.tecnicas ?? []).join(', ') || '—'}
+                  </div>
 
-                {registro.outraTecnica && (
-                  <p>
-                    <strong>Outra técnica usada:</strong> {registro.outraTecnica}
-                  </p>
-                )}
+                  <div>
+                    <strong>Natureza:</strong> {(registro.natureza ?? []).join(', ') || '—'}
+                  </div>
 
-                <p>
-                  <strong>Natureza:</strong> {(registro.natureza ?? []).join(', ') || 'Nenhuma marcada'}
-                </p>
+                  <div className="md:col-span-2">
+                    <strong>Contexto — "Outra" técnica usada ou "Outra" natureza:</strong> {registro.contexto || '—'}
+                  </div>
 
-                <p>
-                  <strong>Contexto ("Outra" técnica usada ou "Outra" natureza):</strong> {registro.contexto}
-                </p>
-
-                <p>
-                  <strong>Imagem selecionada:</strong> {registro.imagem || 'Nenhuma'}
-                </p>
+                  <div className="md:col-span-2">
+                    <strong>Imagem:</strong> {registro.imagem || '—'}
+                  </div>
+                </div>
 
                 {registro.imagemDataUrl && (
                   <div className="pt-1">
@@ -619,14 +747,14 @@ export const IdentificarMarinha: React.FC = () => {
                       onClick={() =>
                         setImagemAmpliada({
                           src: registro.imagemDataUrl as string,
-                          nome: registro.imagem || 'Imagem registrada',
+                          nome: registro.imagem || 'Imagem',
                         })
                       }
                       className="block w-full sm:w-auto rounded-xl border border-slate-200 bg-slate-50 p-2 hover:border-sky-400 transition-colors cursor-pointer"
                     >
                       <img
                         src={registro.imagemDataUrl}
-                        alt={registro.imagem || 'Imagem registrada'}
+                        alt={registro.imagem || 'Imagem'}
                         className="max-h-56 w-full sm:w-72 object-contain rounded-lg"
                       />
                     </button>
@@ -637,15 +765,29 @@ export const IdentificarMarinha: React.FC = () => {
                   {registro.data}
                 </p>
 
-                <button
-                  type="button"
-                  onClick={() => apagarRegistro(registro.id)}
-                  className="flex items-center gap-2 text-red-600 hover:text-red-700 font-bold cursor-pointer"
-                >
-                  <Trash2 size={16} />
+                <div className="flex flex-wrap items-center gap-4 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => editarRegistro(registro)}
+                    data-curso-termo={resumoCurso.traduzirTermoCurso('update')}
+                    className="flex items-center gap-1.5 text-sky-700 hover:text-sky-800 font-bold cursor-pointer"
+                  >
+                    <Pencil size={16} />
 
-                  Excluir
-                </button>
+                    Editar
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => apagarRegistro(registro.id)}
+                    data-curso-termo={resumoCurso.traduzirTermoCurso('delete')}
+                    className="flex items-center gap-1.5 text-red-600 hover:text-red-700 font-bold cursor-pointer"
+                  >
+                    <Trash2 size={16} />
+
+                    Excluir
+                  </button>
+                </div>
               </article>
             ))}
 
@@ -661,31 +803,31 @@ export const IdentificarMarinha: React.FC = () => {
       {/* MODAL PARA VISUALIZAR IMAGEM AMPLIADA */}
       {imagemAmpliada && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-transparent flex items-center justify-center p-4"
           onClick={() => setImagemAmpliada(null)}
         >
           <div
-            className="bg-white rounded-2xl max-w-2xl w-full p-4 shadow-2xl space-y-3"
+            className="bg-transparent rounded-2xl max-w-2xl w-full p-4 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2">
-              <div className="text-sm font-bold text-slate-900 truncate">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-950/65 backdrop-blur-sm px-3 py-2 text-white">
+              <div className="text-sm font-bold truncate">
                 {imagemAmpliada.nome}
               </div>
               <button
                 type="button"
                 onClick={() => setImagemAmpliada(null)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
+                className="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer"
                 aria-label="Fechar"
               >
                 <X size={18} />
               </button>
             </div>
-            <div className="bg-slate-50 rounded-xl p-2 flex items-center justify-center">
+            <div className="bg-transparent rounded-xl p-2 flex items-center justify-center">
               <img
                 src={imagemAmpliada.src}
                 alt={imagemAmpliada.nome}
-                className="max-h-[70vh] max-w-full object-contain rounded-lg"
+                className="max-h-[70vh] max-w-full object-contain rounded-lg shadow-2xl"
               />
             </div>
           </div>

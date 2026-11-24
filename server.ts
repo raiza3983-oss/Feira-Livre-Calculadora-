@@ -56,6 +56,73 @@ function scheduleSavePhotoCache(): void {
   }, 600);
 }
 
+interface RegistroMarinhoServer {
+  id: number;
+  estrutura: string;
+  tamanho: string;
+  tipoEstrutura: string;
+  especie: string;
+  outraEspecie?: string;
+  ph: string;
+  tecnicas: string[];
+  natureza: string[];
+  contexto: string;
+  imagem: string;
+  imagemDataUrl?: string;
+  data: string;
+}
+
+const MARINHA_CACHE_FILE = path.join(CACHE_DIR, "marinha-historico.json");
+let marinhaHistoricoStore: RegistroMarinhoServer[] = [];
+let marinhaLoaded = false;
+
+function ensureMarinhaLoaded(): void {
+  if (marinhaLoaded) return;
+  marinhaLoaded = true;
+  try {
+    if (fs.existsSync(MARINHA_CACHE_FILE)) {
+      const raw = fs.readFileSync(MARINHA_CACHE_FILE, "utf8");
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        marinhaHistoricoStore = parsed;
+      }
+    }
+  } catch {
+    // Segue com lista em memória caso o arquivo ainda não exista
+  }
+}
+
+function saveMarinhaStore(): void {
+  try {
+    if (!fs.existsSync(CACHE_DIR)) {
+      fs.mkdirSync(CACHE_DIR, { recursive: true });
+    }
+    fs.writeFileSync(MARINHA_CACHE_FILE, JSON.stringify(marinhaHistoricoStore), "utf8");
+  } catch {
+    // Ignora erro de escrita em ambiente somente leitura
+  }
+}
+
+function normalizeRegistroMarinho(body: Record<string, unknown>, existingId?: number, existingData?: string): RegistroMarinhoServer {
+  const rawId = existingId ?? Number(body?.id);
+  const id = Number.isFinite(rawId) && rawId > 0 ? rawId : Date.now();
+  return {
+    id,
+    estrutura: String(body?.estrutura ?? ""),
+    tamanho: String(body?.tamanho ?? ""),
+    tipoEstrutura: String(body?.tipoEstrutura ?? ""),
+    especie: String(body?.especie ?? ""),
+    outraEspecie: body?.outraEspecie ? String(body.outraEspecie) : undefined,
+    ph: String(body?.ph ?? ""),
+    tecnicas: Array.isArray(body?.tecnicas) ? body.tecnicas.map((t) => String(t)) : [],
+    natureza: Array.isArray(body?.natureza) ? body.natureza.map((n) => String(n)) : [],
+    contexto: String(body?.contexto ?? ""),
+    imagem: String(body?.imagem ?? ""),
+    imagemDataUrl: typeof body?.imagemDataUrl === "string" && body.imagemDataUrl ? body.imagemDataUrl : undefined,
+    data: existingData || (typeof body?.data === "string" && body.data ? body.data : new Date().toLocaleString("pt-BR")),
+  };
+}
+
 const CANONICAL_FRUIT_SEARCH: Record<
   string,
   { binomial: string; wikiPt: string[]; wikiEn: string[] }
@@ -443,17 +510,67 @@ ${catalogSummary}`
     });
   });
 
+  // CRUD do Histórico de Espécie Marinha (GET, POST, PUT, DELETE)
+  app.get("/api/marinha/historico", (_req, res) => {
+    ensureMarinhaLoaded();
+    return res.json({ registros: marinhaHistoricoStore });
+  });
+
+  app.post("/api/marinha/historico", (req, res) => {
+    ensureMarinhaLoaded();
+    const registro = normalizeRegistroMarinho((req.body || {}) as Record<string, unknown>);
+    marinhaHistoricoStore = [registro, ...marinhaHistoricoStore.filter((item) => item.id !== registro.id)];
+    saveMarinhaStore();
+    return res.status(201).json({ registro });
+  });
+
+  app.put("/api/marinha/historico/:id", (req, res) => {
+    ensureMarinhaLoaded();
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      return res.status(400).json({ error: "ID inválido" });
+    }
+    const idx = marinhaHistoricoStore.findIndex((item) => item.id === id);
+    const existing = idx >= 0 ? marinhaHistoricoStore[idx] : undefined;
+    const atualizado = normalizeRegistroMarinho((req.body || {}) as Record<string, unknown>, id, existing?.data);
+    if (idx >= 0) {
+      marinhaHistoricoStore[idx] = atualizado;
+    } else {
+      marinhaHistoricoStore = [atualizado, ...marinhaHistoricoStore];
+    }
+    saveMarinhaStore();
+    return res.json({ registro: atualizado });
+  });
+
+  app.delete("/api/marinha/historico/:id", (req, res) => {
+    ensureMarinhaLoaded();
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      return res.status(400).json({ error: "ID inválido" });
+    }
+    marinhaHistoricoStore = marinhaHistoricoStore.filter((item) => item.id !== id);
+    saveMarinhaStore();
+    return res.json({ success: true, id });
+  });
+
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
   });
 
   // Vite middleware em desenvolvimento / estáticos em produção
   if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
+    const vitePromise = createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
-    app.use(vite.middlewares);
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await vitePromise;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
@@ -467,4 +584,7 @@ ${catalogSummary}`
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Falha ao iniciar servidor:", err);
+  process.exit(1);
+});

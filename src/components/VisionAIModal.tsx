@@ -1,12 +1,30 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  X, Camera, Barcode, QrCode, Cpu, Scale, FileText, CheckSquare, 
-  Package, Image, Plus, Trash2, AlertTriangle, Play, Square, RefreshCw, 
-  Settings, Wifi, Terminal, Check, Upload, Clock, Compass, Layers, Monitor
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  X, Camera, CameraOff, Barcode, QrCode, Cpu, Scale, FileText, CheckSquare,
+  Package, Image, Plus, Terminal, Check, Upload, Compass, Layers, Monitor,
+  Play, Square, RefreshCw, Database, ChevronDown, Trash2, BookmarkPlus
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import CameraView from '../modules/vision_v2/camera/CameraView';
+import { motion } from 'motion/react';
+import CameraView, { CameraViewHandle } from '../modules/vision_v2/camera/CameraView';
 import CameraOverlay, { DetectionBox } from '../modules/vision_v2/camera/CameraOverlay';
+import {
+  CURSO_DB,
+  buscarTermoCurso,
+  pesquisarCurso,
+  salvarNotaCurso,
+  listarNotasCurso
+} from '../cursoDatabase';
+
+const traduzirTermoCurso = (termo: string) => buscarTermoCurso(termo)?.significado || termo;
+const obterResumoCurso = () => ({
+  nome: CURSO_DB.nome,
+  buscarTermoCurso,
+  pesquisarCurso,
+  traduzirTermoCurso
+});
+
+const VISION_STORAGE_KEY = 'vision_painel_ia_storage_v1';
+const VISION_LOGS_STORAGE_KEY = 'vision_painel_ia_logs_v1';
 
 interface ProductMetadata {
   id?: string;
@@ -44,17 +62,96 @@ interface VisionAIModalProps {
   onUpdateProductWeight: (prodId: string, weight: number) => void;
 }
 
-type TabType = 
-  | 'overview' 
-  | 'barcode' 
-  | 'qrcode' 
-  | 'detector' 
-  | 'counter' 
-  | 'ocr' 
-  | 'scale' 
-  | 'evidence' 
-  | 'conference' 
+type TabType =
+  | 'overview'
+  | 'barcode'
+  | 'qrcode'
+  | 'detector'
+  | 'counter'
+  | 'ocr'
+  | 'scale'
+  | 'evidence'
+  | 'conference'
   | 'inventory';
+
+type CameraPanelPreset = 'ia-auto' | 'ia-leitura' | 'ia-contagem' | 'ia-auditoria';
+
+interface VisionLogEntry {
+  id: string;
+  msg: string;
+  type: 'info' | 'success' | 'warn';
+  timestamp: string;
+  cursoTag?: string;
+}
+
+interface VisionStoredConfig {
+  cameraLigada: boolean;
+  cameraFacing: 'environment' | 'user';
+  painelModo: CameraPanelPreset;
+  abaAtiva: TabType;
+  produtoId?: string | null;
+}
+
+function lerArmazenagemCurso<T>(chave: string, fallback: T): T {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return fallback;
+  try {
+    const bruto = localStorage.getItem(chave);
+    if (!bruto) return fallback;
+    return JSON.parse(bruto) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function salvarArmazenagemCurso<T>(chave: string, valor: T): boolean {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
+  try {
+    localStorage.setItem(chave, JSON.stringify(valor));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removerArmazenagemCurso(chave: string): boolean {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
+  try {
+    localStorage.removeItem(chave);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const PAINEL_CAMERA_MODOS: Array<{
+  id: CameraPanelPreset;
+  label: string;
+  tab: TabType;
+  cursoTermo: string;
+}> = [
+  { id: 'ia-auto', label: 'IA Auto (Visão Geral)', tab: 'overview', cursoTermo: 'default' },
+  { id: 'ia-leitura', label: 'Leitura GS1 / OCR', tab: 'barcode', cursoTermo: 'find' },
+  { id: 'ia-contagem', label: 'Detector & Contagem', tab: 'counter', cursoTermo: 'list' },
+  { id: 'ia-auditoria', label: 'Evidências & Carga', tab: 'evidence', cursoTermo: 'save' }
+];
+
+const MODULOS_LATERAIS: Array<{
+  id: TabType;
+  label: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  cursoTermo: string;
+}> = [
+  { id: 'overview', label: 'Visão Geral', icon: Monitor, cursoTermo: 'component' },
+  { id: 'barcode', label: 'Código de Barras', icon: Barcode, cursoTermo: 'id' },
+  { id: 'qrcode', label: 'QR Code', icon: QrCode, cursoTermo: 'find' },
+  { id: 'detector', label: 'Detector de Produtos', icon: Compass, cursoTermo: 'search' },
+  { id: 'counter', label: 'Contador Automático', icon: Layers, cursoTermo: 'length' },
+  { id: 'ocr', label: 'OCR Leitor de Texto', icon: FileText, cursoTermo: 'input' },
+  { id: 'scale', label: 'Leitor de Balança', icon: Scale, cursoTermo: 'value' },
+  { id: 'evidence', label: 'Evidências & Fotos', icon: Image, cursoTermo: 'save' },
+  { id: 'conference', label: 'Conferência Carga', icon: CheckSquare, cursoTermo: 'update' },
+  { id: 'inventory', label: 'Inventário Rápido', icon: Package, cursoTermo: 'list' }
+];
 
 export default function VisionAIModal({
   isOpen,
@@ -66,24 +163,44 @@ export default function VisionAIModal({
   onSaveMetadata,
   onUpdateProductWeight
 }: VisionAIModalProps) {
-  const [activeTab, setActiveTab] = useState<TabType>('overview');
-  const [cameraActive, setCameraActive] = useState<boolean>(true);
-  const [isScanning, setIsScanning] = useState<boolean>(false);
-  const [logs, setLogs] = useState<Array<{ id: string; msg: string; type: 'info' | 'success' | 'warn'; timestamp: string }>>([]);
-  const [isCameraSupported, setIsCameraSupported] = useState<boolean>(true);
-  
-  // Real camera references
-  const cameraRef = useRef<any>(null);
+  const resumoCurso = obterResumoCurso();
 
-  // Active product metadata
-  const currentProduct = products.find(p => p.id === selectedProductId);
+  const storedConfig = lerArmazenagemCurso<VisionStoredConfig>(VISION_STORAGE_KEY, {
+    cameraLigada: true,
+    cameraFacing: 'environment',
+    painelModo: 'ia-auto',
+    abaAtiva: 'overview',
+    produtoId: null
+  });
+
+  const [activeTab, setActiveTab] = useState<TabType>(storedConfig.abaAtiva || 'overview');
+  const [cameraActive, setCameraActive] = useState<boolean>(storedConfig.cameraLigada ?? true);
+  const [cameraStreamRunning, setCameraStreamRunning] = useState<boolean>(false);
+  const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>(
+    storedConfig.cameraFacing || 'environment'
+  );
+  const [cameraPanelPreset, setCameraPanelPreset] = useState<CameraPanelPreset>(
+    storedConfig.painelModo || 'ia-auto'
+  );
+  const [isClickSelectOpen, setIsClickSelectOpen] = useState<boolean>(false);
+  const [isScanning, setIsScanning] = useState<boolean>(false);
+  const [logs, setLogs] = useState<VisionLogEntry[]>(() =>
+    lerArmazenagemCurso<VisionLogEntry[]>(VISION_LOGS_STORAGE_KEY, [])
+  );
+  const [notasCursoCount, setNotasCursoCount] = useState<number>(() => listarNotasCurso().length);
+  const [storageFeedback, setStorageFeedback] = useState<string>('getItem / JSON.parse');
+
+  const cameraRef = useRef<CameraViewHandle | null>(null);
+  const clickSelectContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const currentProduct = products.find((p) => p.id === selectedProductId);
   const activeMeta = selectedProductId ? (productsSmartMetadata[selectedProductId] ?? null) : null;
 
-  // OCR state mock-ups
+  // OCR state
   const [ocrText, setOcrText] = useState<string>('');
   const [ocrResult, setOcrResult] = useState<{ lote?: string; validade?: string; peso?: number }>({});
-  
-  // Barcode / GS1 mock state
+
+  // Barcode / GS1 state
   const [scannedCode, setScannedCode] = useState<string>('');
   const [barcodeResult, setBarcodeResult] = useState<{ format?: string; category?: string; manufacturer?: string }>({});
 
@@ -108,40 +225,93 @@ export default function VisionAIModal({
   // Bounding box overlays
   const [detections, setDetections] = useState<DetectionBox[]>([]);
 
-  // Push to console logs
-  const addLog = (msg: string, type: 'info' | 'success' | 'warn' = 'info') => {
+  const addLog = useCallback((msg: string, type: 'info' | 'success' | 'warn' = 'info', cursoTermo?: string) => {
     const time = new Date().toLocaleTimeString('pt-BR');
-    setLogs(prev => [{ id: Math.random().toString(), msg, type, timestamp: time }, ...prev.slice(0, 15)]);
-  };
+    const termoTraduzido = cursoTermo ? traduzirTermoCurso(cursoTermo) : undefined;
+    setLogs((prev) => {
+      const next: VisionLogEntry[] = [
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          msg,
+          type,
+          timestamp: time,
+          cursoTag: termoTraduzido
+        },
+        ...prev.slice(0, 19)
+      ];
+      salvarArmazenagemCurso(VISION_LOGS_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
 
-  // Initialize tabs and load product evidence notes
+  // Persistir configurações do Painel Vision via setItem + JSON.stringify
+  useEffect(() => {
+    const ok = salvarArmazenagemCurso<VisionStoredConfig>(VISION_STORAGE_KEY, {
+      cameraLigada: cameraActive,
+      cameraFacing,
+      painelModo: cameraPanelPreset,
+      abaAtiva: activeTab,
+      produtoId: selectedProductId
+    });
+    if (ok) {
+      setStorageFeedback('setItem / JSON.stringify');
+    }
+  }, [cameraActive, cameraFacing, cameraPanelPreset, activeTab, selectedProductId]);
+
+  // Fechar dropdown Click Select ao clicar fora
+  useEffect(() => {
+    if (!isClickSelectOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        clickSelectContainerRef.current &&
+        !clickSelectContainerRef.current.contains(event.target as Node)
+      ) {
+        setIsClickSelectOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isClickSelectOpen]);
+
+  // Restaurar produto armazenado caso nenhum esteja selecionado ao abrir
+  useEffect(() => {
+    if (!isOpen) return;
+    const saved = lerArmazenagemCurso<VisionStoredConfig | null>(VISION_STORAGE_KEY, null);
+    if (saved?.produtoId && !selectedProductId && products.some((p) => p.id === saved.produtoId)) {
+      onSelectProduct(saved.produtoId);
+    }
+  }, [isOpen, products, selectedProductId, onSelectProduct]);
+
+  // Carregar evidências do produto ativo
   useEffect(() => {
     if (selectedProductId && activeMeta) {
       setEvidenceNotes(activeMeta.observacoes || '');
       const nextExtras = activeMeta.fotosExtras || [];
-      setEvidencePhotos(prev =>
+      setEvidencePhotos((prev) =>
         prev.length === nextExtras.length && prev.every((item, idx) => item === nextExtras[idx])
           ? prev
           : nextExtras
       );
       setEvidenceMainPhoto(activeMeta.fotoPrincipal || '');
       setConfQuantity(currentProduct?.quantity || 1);
+      setConfStatus(activeMeta.situacao === 'Aprovado' ? 'verified' : 'pending');
     } else {
       setEvidenceNotes('');
-      setEvidencePhotos(prev => (prev.length === 0 ? prev : []));
+      setEvidencePhotos((prev) => (prev.length === 0 ? prev : []));
       setEvidenceMainPhoto('');
       setConfQuantity(currentProduct?.quantity || 1);
+      setConfStatus('pending');
     }
   }, [selectedProductId, activeMeta, currentProduct?.quantity]);
 
-  // Handle detection simulation based on tabs
+  // Gerar overlays de detecção conforme aba e câmera
   useEffect(() => {
     if (!cameraActive) {
       setDetections([]);
       return;
     }
 
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval> | undefined;
     if (activeTab === 'detector') {
       interval = setInterval(() => {
         if (currentProduct) {
@@ -178,7 +348,7 @@ export default function VisionAIModal({
         for (let i = 0; i < count; i++) {
           list.push({
             id: `count-${i}`,
-            x: 10 + (i * 12) + Math.random() * 4,
+            x: 10 + i * 12 + Math.random() * 4,
             y: 30 + Math.random() * 30,
             width: 10,
             height: 12,
@@ -195,22 +365,23 @@ export default function VisionAIModal({
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [activeTab, cameraActive, selectedProductId]);
+  }, [activeTab, cameraActive, currentProduct, selectedProductId]);
 
   if (!isOpen) return null;
 
-  // Simulate general actions
+  const cameraLigadaReal = cameraActive && cameraStreamRunning;
+
   const triggerScan = () => {
     if (!cameraActive) {
-      addLog('Ative a câmera para iniciar o processamento de imagem.', 'warn');
+      addLog('Câmera desligada. Ative a câmera para analisar.', 'warn', 'error');
       return;
     }
     setIsScanning(true);
-    addLog(`Processamento iniciado no módulo: ${activeTab.toUpperCase()}`, 'info');
+    addLog(`Processamento iniciado no módulo: ${activeTab.toUpperCase()}`, 'info', 'load');
 
     setTimeout(() => {
       setIsScanning(false);
-      
+
       if (activeTab === 'barcode') {
         const generatedCode = '789102' + Math.floor(1000000 + Math.random() * 9000000);
         setScannedCode(generatedCode);
@@ -219,9 +390,8 @@ export default function VisionAIModal({
           category: currentProduct?.segmento || 'Alimentos / Hortifrúti',
           manufacturer: 'Distribuidora Sabor Local Ltda'
         });
-        addLog(`Código EAN-13 detectado com sucesso: ${generatedCode}`, 'success');
+        addLog(`Código EAN-13 detectado: ${generatedCode}`, 'success', 'success');
 
-        // Look up corresponding product if we have code matches or just assign
         if (selectedProductId) {
           const updated: ProductMetadata = {
             ...(productsSmartMetadata[selectedProductId] || {}),
@@ -230,35 +400,27 @@ export default function VisionAIModal({
             productName: currentProduct?.name
           };
           onSaveMetadata(selectedProductId, updated);
-          addLog(`Código de barras vinculado ao produto: ${currentProduct?.name}`, 'success');
+          addLog(`Código vinculado ao produto ${currentProduct?.name} e salvo no armazenamento.`, 'success', 'setItem');
         }
-      } 
-      
-      else if (activeTab === 'qrcode') {
-        const qrContent = `https://feiralivre.app/trace/sku-${selectedProductId || '000'}?lot=L${Math.floor(Math.random()*9000)}`;
+      } else if (activeTab === 'qrcode') {
+        const qrContent = `https://feiralivre.app/trace/sku-${selectedProductId || '000'}?lot=L${Math.floor(Math.random() * 9000)}`;
         setScannedCode(qrContent);
-        addLog(`QR Code / DataMatrix verificado: ${qrContent}`, 'success');
-      } 
-      
-      else if (activeTab === 'detector') {
+        addLog(`QR Code / DataMatrix verificado: ${qrContent}`, 'success', 'find');
+      } else if (activeTab === 'detector') {
         if (!selectedProductId) {
-          addLog('Nenhum produto selecionado para comparação.', 'warn');
+          addLog('Nenhum produto selecionado para comparação.', 'warn', 'error');
           return;
         }
-        addLog(`Detector comparou os frames. Confiança de 97.4% de ser ${currentProduct?.name}`, 'success');
-      } 
-      
-      else if (activeTab === 'counter') {
-        addLog(`Contagem finalizada. Foram detectados ${counterCount} volumes.`, 'success');
-      } 
-      
-      else if (activeTab === 'ocr') {
+        addLog(`Detector identificou ${currentProduct?.name} (97.4%).`, 'success', 'success');
+      } else if (activeTab === 'counter') {
+        addLog(`Contagem finalizada: ${counterCount} volumes (${counterType}).`, 'success', 'list');
+      } else if (activeTab === 'ocr') {
         const l = 'LOT-' + Math.floor(Math.random() * 9000 + 1000);
         const val = '2026-10-15';
-        const p = Number((0.500 + Math.random() * 2).toFixed(3));
+        const p = Number((0.5 + Math.random() * 2).toFixed(3));
         setOcrResult({ lote: l, validade: val, peso: p });
         setOcrText(`PROD: ${currentProduct?.name || 'ALIMENTO'}\nLOT: ${l}\nVAL: ${val}\nPESO LIQ: ${p} kg\nORIGEM: BRASIL`);
-        addLog(`OCR processado com sucesso. Lote: ${l}, Validade: ${val}`, 'success');
+        addLog(`OCR concluído. Lote: ${l}, Validade: ${val}`, 'success', 'success');
 
         if (selectedProductId) {
           const updated: ProductMetadata = {
@@ -271,15 +433,13 @@ export default function VisionAIModal({
           };
           onSaveMetadata(selectedProductId, updated);
           onUpdateProductWeight(selectedProductId, p);
-          addLog(`Dados extraídos via OCR salvos na Ficha de Rastreabilidade.`, 'success');
+          addLog(`Dados OCR salvos na Ficha do produto.`, 'success', 'setItem');
         }
-      } 
-      
-      else if (activeTab === 'scale') {
-        const weightMock = Number((0.800 + Math.random() * 1.5).toFixed(3));
+      } else if (activeTab === 'scale') {
+        const weightMock = Number((0.8 + Math.random() * 1.5).toFixed(3));
         setScaleWeight(weightMock);
-        addLog(`Leitura de peso estabilizada: ${weightMock.toFixed(3)} kg`, 'success');
-        
+        addLog(`Leitura de peso estabilizada: ${weightMock.toFixed(3)} kg`, 'success', 'value');
+
         if (selectedProductId) {
           const updated: ProductMetadata = {
             ...(productsSmartMetadata[selectedProductId] || {}),
@@ -289,28 +449,28 @@ export default function VisionAIModal({
           };
           onSaveMetadata(selectedProductId, updated);
           onUpdateProductWeight(selectedProductId, weightMock);
-          addLog(`Peso de ${weightMock.toFixed(3)} kg gravado no produto ${currentProduct?.name}`, 'success');
+          addLog(`Peso ${weightMock.toFixed(3)} kg gravado para ${currentProduct?.name}.`, 'success', 'update');
         }
+      } else {
+        addLog(`Leitura de painel concluída no módulo ${activeTab}.`, 'success', 'success');
       }
-    }, 1800);
+    }, 1400);
   };
 
-  // Connect Scale simulator
   const connectScale = () => {
     setScaleConnection('connecting');
-    addLog(`Iniciando handshake com balança via ${scaleMethod}...`, 'info');
+    addLog(`Iniciando conexão com balança via ${scaleMethod}...`, 'info', 'load');
     setTimeout(() => {
       setScaleConnection('connected');
-      const base = currentProduct?.weightPerUnit || 1.150;
+      const base = currentProduct?.weightPerUnit || 1.15;
       setScaleWeight(base);
-      addLog(`Balança Industrial classe III conectada com sucesso!`, 'success');
-    }, 1500);
+      addLog(`Balança conectada e estabilizada (${base.toFixed(3)} kg).`, 'success', 'success');
+    }, 1000);
   };
 
-  // Save evidence
   const saveEvidenceData = () => {
     if (!selectedProductId) {
-      addLog('Selecione um produto para salvar as evidências.', 'warn');
+      addLog('Selecione um produto para salvar as evidências.', 'warn', 'error');
       return;
     }
 
@@ -324,241 +484,448 @@ export default function VisionAIModal({
     };
 
     onSaveMetadata(selectedProductId, updated);
-    addLog(`Evidências salvas para o produto: ${currentProduct?.name}`, 'success');
+    addLog(`Evidências salvas para o produto ${currentProduct?.name}.`, 'success', 'save');
   };
 
-  // Toggle real camera
   const toggleCamera = async () => {
     if (cameraActive) {
       cameraRef.current?.stop();
       setCameraActive(false);
-      addLog('Câmera desativada pelo operador', 'warn');
+      setCameraStreamRunning(false);
+      addLog('Câmera desligada pelo operador.', 'warn', 'encerrado');
     } else {
       setCameraActive(true);
-      addLog('Ativando feed de câmera em tempo real...', 'info');
+      addLog('Câmera ligada pelo operador.', 'info', 'ativo');
       setTimeout(() => {
         cameraRef.current?.start();
-      }, 300);
+      }, 150);
     }
   };
 
+  const handleSelectCameraFacing = (facing: 'environment' | 'user') => {
+    setCameraFacing(facing);
+    setStorageFeedback('setItem / JSON.stringify');
+    addLog(
+      `Click Select: câmera alterada para ${facing === 'environment' ? 'Traseira' : 'Frontal'}.`,
+      'info',
+      'setItem'
+    );
+  };
+
+  const handleSelectPanelPreset = (preset: typeof PAINEL_CAMERA_MODOS[number]) => {
+    setCameraPanelPreset(preset.id);
+    setActiveTab(preset.tab);
+    setIsClickSelectOpen(false);
+    setStorageFeedback('setItem / JSON.stringify');
+    addLog(`Click Select Painel IA Câmera: ${preset.label}.`, 'success', preset.cursoTermo);
+  };
+
+  const handleClearStorageLogs = () => {
+    removerArmazenagemCurso(VISION_LOGS_STORAGE_KEY);
+    setLogs([]);
+    setStorageFeedback('removeItem');
+  };
+
+  const handleResetVisionStorage = () => {
+    removerArmazenagemCurso(VISION_STORAGE_KEY);
+    removerArmazenagemCurso(VISION_LOGS_STORAGE_KEY);
+    setCameraFacing('environment');
+    setCameraPanelPreset('ia-auto');
+    setActiveTab('overview');
+    setLogs([]);
+    setStorageFeedback('removeItem');
+  };
+
+  const handleSaveCourseNote = () => {
+    const resumoNota = `Vision IA | Câmera ${cameraLigadaReal ? 'Ligada' : 'Desligada'} | Lente ${
+      cameraFacing === 'environment' ? 'Traseira' : 'Frontal'
+    } | Aba ${activeTab} | Produto ${currentProduct?.name || 'Nenhum'}`;
+    salvarNotaCurso(resumoNota);
+    setNotasCursoCount(listarNotasCurso().length);
+    setStorageFeedback('setItem / JSON.stringify');
+    addLog(`Registro salvo em notas do curso (${resumoNota}).`, 'success', 'save');
+  };
+
+  const activePresetInfo =
+    PAINEL_CAMERA_MODOS.find((m) => m.id === cameraPanelPreset) || PAINEL_CAMERA_MODOS[0];
+
   return (
-    <div className="fixed inset-0 bg-slate-950/80  z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-800 rounded-[32px] w-full max-w-6xl overflow-hidden shadow-2xl flex flex-col md:h-[85vh] h-auto font-sans text-slate-100">
-        
-        {/* MODAL HEADER */}
-        <div className="bg-slate-950 px-6 py-4 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
-              <Cpu size={20} className="animate-pulse" />
+    <div
+      className="fixed inset-0 bg-slate-950/80 z-50 flex items-center justify-center p-4 overflow-y-auto"
+      data-curso={resumoCurso.nome}
+    >
+      <div className="bg-slate-900 border border-slate-800 rounded-[28px] w-full max-w-6xl overflow-hidden shadow-2xl flex flex-col md:h-[88vh] h-auto font-sans text-slate-100">
+        {/* CABEÇALHO (header) */}
+        <header
+          data-curso-termo={traduzirTermoCurso('header')}
+          className="bg-slate-950 px-6 py-4 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shrink-0"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20 shrink-0">
+              <Cpu size={20} />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[9px] bg-emerald-500/20 text-emerald-400 font-extrabold px-1.5 py-0.5 rounded tracking-widest uppercase font-mono">
-                  PRO v2.5
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <span data-curso-termo={traduzirTermoCurso('title')} className="font-semibold text-slate-300">
+                  Vision AI
                 </span>
-                <span className="text-[10px] text-slate-500 font-mono">
-                  OFFLINE-FIRST CORE
+                <span aria-hidden="true">·</span>
+                <span data-curso-termo={traduzirTermoCurso('localStorage')}>
+                  Armazenagem: {storageFeedback}
                 </span>
               </div>
-              <h2 className="text-sm md:text-base font-black text-white uppercase tracking-tight">
-                Antigravity Vision AI Suite
+              <h2 className="text-base font-bold text-white tracking-tight truncate">
+                Painel Vision IA Câmera
               </h2>
             </div>
           </div>
 
-          {/* ACTIVE PRODUCT CONTROL SELECTOR */}
-          <div className="flex items-center gap-3 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-800">
-            <div className="text-left">
-              <span className="text-[8px] text-slate-500 font-extrabold uppercase block tracking-wider">
-                PRODUTO EM CONFERÊNCIA
+          <div className="flex flex-wrap items-center gap-3">
+            {/* INDICADOR EXPLÍCITO: CÂMERA LIGADA / CÂMERA DESLIGADA */}
+            <div
+              data-curso-termo={cameraActive ? traduzirTermoCurso('ativo') : traduzirTermoCurso('encerrado')}
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap shrink-0 ${
+                cameraLigadaReal
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : cameraActive
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                  : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+              }`}
+            >
+              {cameraActive ? <Camera size={14} /> : <CameraOff size={14} />}
+              <span>
+                {cameraLigadaReal
+                  ? 'Câmera Ligada'
+                  : cameraActive
+                  ? 'Câmera Ligada (Aguardando vídeo)'
+                  : 'Câmera Desligada'}
               </span>
-              <select
-                value={selectedProductId || ''}
-                onChange={(e) => onSelectProduct(e.target.value)}
-                className="bg-transparent text-xs font-black text-emerald-400 focus:outline-none border-0 p-0 pr-6 cursor-pointer"
-              >
-                <option value="" className="bg-slate-900 text-slate-300">-- SELECIONE UM PRODUTO --</option>
-                {products.map(p => (
-                  <option key={p.id} value={p.id} className="bg-slate-900 text-slate-100">
-                    {p.name.toUpperCase()} ({p.unit.toUpperCase()})
-                  </option>
-                ))}
-              </select>
             </div>
-            {selectedProductId && (
-              <span className="bg-slate-800 text-slate-400 text-[8px] font-mono px-2 py-1 rounded">
-                SKU-{selectedProductId.substring(0, 5).toUpperCase()}
-              </span>
-            )}
+
+            {/* SELETOR DO PRODUTO EM CONFERÊNCIA */}
+            <div
+              data-curso-termo={traduzirTermoCurso('label')}
+              className="flex items-center gap-3 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800"
+            >
+              <div className="text-left">
+                <span className="text-[10px] text-slate-400 font-semibold block">
+                  Produto ({traduzirTermoCurso('name')})
+                </span>
+                <select
+                  value={selectedProductId || ''}
+                  onChange={(e) => {
+                    onSelectProduct(e.target.value);
+                    addLog(`Produto selecionado alterado.`, 'info', 'onChange');
+                  }}
+                  data-curso-termo={traduzirTermoCurso('input')}
+                  className="bg-transparent text-xs font-bold text-emerald-400 focus:outline-none border-0 p-0 pr-6 cursor-pointer"
+                >
+                  <option value="" className="bg-slate-900 text-slate-300">
+                    -- Selecione um produto --
+                  </option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id} className="bg-slate-900 text-slate-100">
+                      {p.name.toUpperCase()} ({p.unit.toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedProductId && (
+                <span
+                  data-curso-termo={traduzirTermoCurso('id')}
+                  className="bg-slate-800 text-slate-300 text-[10px] font-mono tabular-nums px-2 py-1 rounded"
+                >
+                  ID-{selectedProductId.substring(0, 5).toUpperCase()}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              data-curso-termo={traduzirTermoCurso('close')}
+              aria-label="Fechar painel"
+              className="w-9 h-9 rounded-xl bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors border border-slate-700 hover:bg-slate-700 cursor-pointer shrink-0"
+            >
+              <X size={16} />
+            </button>
           </div>
+        </header>
 
-          {/* CLOSE ACTION */}
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-850 text-slate-400 hover:text-white flex items-center justify-center transition-colors border-0 hover:bg-slate-800 cursor-pointer self-end md:self-auto"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* MODAL MAIN LAYOUT */}
+        {/* CORPO PRINCIPAL */}
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
-          
-          {/* LEFT SIDEBAR: MODULE LIST */}
-          <div className="w-full md:w-60 bg-slate-950/40 border-r border-slate-850 flex flex-col md:h-full max-h-[300px] md:max-h-none overflow-y-auto shrink-0 p-3.5 space-y-1">
-            <span className="text-[9px] text-slate-500 font-extrabold tracking-widest uppercase px-3.5 py-1 mb-1 block">
-              Módulos Integrados
+          {/* BARRA LATERAL DE MÓDULOS */}
+          <aside className="w-full md:w-64 bg-slate-950/40 border-b md:border-b-0 md:border-r border-slate-800 flex flex-col md:h-full max-h-[260px] md:max-h-none overflow-y-auto shrink-0 p-3.5 space-y-1">
+            <span className="text-[11px] text-slate-400 font-semibold px-3 py-1 mb-1 block">
+              Módulos do Painel ({traduzirTermoCurso('list')})
             </span>
 
-            {[
-              { id: 'overview', label: 'Visão Geral', icon: Monitor },
-              { id: 'barcode', label: 'Código de Barras', icon: Barcode },
-              { id: 'qrcode', label: 'QR Code', icon: QrCode },
-              { id: 'detector', label: 'Detector de Produtos', icon: Compass },
-              { id: 'counter', label: 'Contador Automático', icon: Layers },
-              { id: 'ocr', label: 'OCR Leitor de Texto', icon: FileText },
-              { id: 'scale', label: 'Leitor de Balança', icon: Scale },
-              { id: 'evidence', label: 'Evidências & Fotos', icon: Image },
-              { id: 'conference', label: 'Conferência Carga', icon: CheckSquare },
-              { id: 'inventory', label: 'Inventário Rápido', icon: Package }
-            ].map((tab) => {
+            {MODULOS_LATERAIS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
+                  type="button"
+                  data-curso-termo={traduzirTermoCurso(tab.cursoTermo)}
                   onClick={() => {
-                    setActiveTab(tab.id as TabType);
-                    addLog(`Módulo alterado para: ${tab.label}`, 'info');
+                    setActiveTab(tab.id);
+                    addLog(`Módulo alterado para: ${tab.label}`, 'info', tab.cursoTermo);
                   }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl border-0 text-left font-bold text-xs uppercase tracking-wide transition-all cursor-pointer ${
-                    isActive 
-                      ? 'bg-emerald-600 text-white font-black shadow-lg shadow-emerald-950/30' 
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl border-0 text-left font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'bg-emerald-600 text-white shadow-md'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
                   }`}
                 >
-                  <Icon size={14} className={isActive ? 'text-white' : 'text-slate-500'} />
-                  <span>{tab.label}</span>
+                  <Icon size={15} className={isActive ? 'text-white shrink-0' : 'text-slate-400 shrink-0'} />
+                  <span className="truncate">{tab.label}</span>
                 </button>
               );
             })}
-          </div>
+          </aside>
 
-          {/* MAIN CONTENT SPLIT WORKSPACE */}
+          {/* ÁREA DE TRABALHO CENTRAL + DIREITA */}
           <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
-            
-            {/* WORKSPACE LEFT: STREAM FEED OVERLAY */}
+            {/* WORKSPACE ESQUERDO: CÂMERA + CLICK SELECT + ARMAZENAGEM + LOGS */}
             <div className="flex-1 p-5 flex flex-col justify-between overflow-y-auto space-y-4">
-              
-              {/* CAMERA FEED WRAPPER */}
-              <div className="relative aspect-video rounded-3xl bg-slate-950 border border-slate-800 overflow-hidden shadow-inner flex flex-col items-center justify-center min-h-[220px]">
-                
-                {/* Simulated Grid Background */}
-                <div className="absolute inset-0 bg-[linear-gradient(to_right,#1e293b_1px,transparent_1px),linear-gradient(to_bottom,#1e293b_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] opacity-30 pointer-events-none" />
-
+              {/* CONTAINER DA CÂMERA */}
+              <div className="relative aspect-video rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden flex flex-col items-center justify-center min-h-[220px]">
                 {cameraActive ? (
                   <>
-                    <CameraView 
+                    <CameraView
                       ref={cameraRef}
+                      facingMode={cameraFacing}
+                      autoStart={true}
                       className="absolute inset-0 w-full h-full"
-                      onReady={() => addLog('Feed de câmera estabelecido.', 'success')}
+                      onStatusChange={(running) => setCameraStreamRunning(running)}
+                      onReady={() => addLog('Câmera ligada e transmissão iniciada.', 'success', 'ativo')}
                       onError={(err) => {
-                        setIsCameraSupported(false);
-                        addLog(`Erro ou restrição de iFrame na câmera: ${err.message}`, 'warn');
+                        setCameraStreamRunning(false);
+                        addLog(`Câmera desligada ou indisponível: ${err.message}`, 'warn', 'error');
                       }}
                     />
-                    
-                    {/* Interactive overlay boxes */}
-                    <CameraOverlay 
+
+                    <CameraOverlay
                       detections={detections}
                       showCrosshair={activeTab === 'overview' || activeTab === 'detector'}
                       showBarcodeArea={activeTab === 'barcode' || activeTab === 'qrcode'}
                       showMeasureArea={activeTab === 'counter' || activeTab === 'scale'}
                     />
 
-                    {/* Scanning animation laser */}
-                    {(isScanning || isScanning === false) && (
+                    {cameraLigadaReal && (
                       <motion.div
                         animate={{ y: ['0%', '100%', '0%'] }}
                         transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
-                        className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_rgba(52,211,153,0.8)] z-10 pointer-events-none"
+                        className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent z-10 pointer-events-none"
                       />
                     )}
 
-                    {/* Simulation watermark */}
-                    <div className="absolute bottom-3 left-3 bg-slate-900/80 px-2 py-1 rounded text-[8px] font-mono tracking-widest text-emerald-400 border border-slate-800 z-10">
-                      LIVE STREAM • DETECTOR {activeTab.toUpperCase()}
+                    <div className="absolute bottom-3 left-3 bg-slate-950/85 px-2.5 py-1 rounded-lg text-[11px] font-mono text-slate-100 border border-slate-700 z-10 flex items-center gap-2">
+                      <span>{cameraLigadaReal ? 'Câmera Ligada' : 'Câmera Ligada (Standby)'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}</span>
                     </div>
                   </>
                 ) : (
                   <div className="text-center space-y-3 p-6 z-10">
-                    <div className="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center text-slate-500 border border-slate-800 mx-auto">
-                      <Camera size={24} />
+                    <div className="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center text-rose-400 border border-slate-800 mx-auto">
+                      <CameraOff size={24} />
                     </div>
                     <div>
-                      <h4 className="text-sm font-black uppercase text-slate-300">Câmera em Standby</h4>
-                      <p className="text-xs text-slate-500 max-w-xs mx-auto mt-1">Clique em "Ativar Câmera" para iniciar o processamento local.</p>
+                      <h4 className="text-sm font-bold text-white">Câmera Desligada</h4>
+                      <p className="text-xs text-slate-400 max-w-xs mx-auto mt-1">
+                        Clique em "Ligar Câmera" para ativar o vídeo e os sensores do painel.
+                      </p>
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* CAMERA CONTROL OVERLAY OPTIONS */}
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/50 p-3 rounded-2xl border border-slate-850">
-                <div className="flex items-center gap-2">
+              {/* BARRA DE CONTROLES: CÂMERA LIGADA/DESLIGADA + BUTTON CLICK SELECT DO PAINEL DE IA CÂMERA */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/60 p-3 rounded-2xl border border-slate-800">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* BOTÃO LIGAR / DESLIGAR CÂMERA */}
                   <button
+                    type="button"
                     onClick={toggleCamera}
-                    className={`px-4 py-2 text-[10px] font-extrabold uppercase tracking-wider rounded-xl transition-all border-0 cursor-pointer flex items-center gap-1.5 ${
-                      cameraActive 
-                        ? 'bg-red-500/10 text-red-400 hover:bg-red-500/20' 
-                        : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md'
+                    data-curso-termo={traduzirTermoCurso('button')}
+                    className={`px-4 py-2 text-xs font-bold rounded-xl transition-colors border-0 cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
+                      cameraActive
+                        ? 'bg-rose-600/20 text-rose-300 hover:bg-rose-600/30 border border-rose-500/30'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white'
                     }`}
                   >
-                    {cameraActive ? <Square size={12} /> : <Play size={12} />}
-                    {cameraActive ? 'Desativar Câmera' : 'Ativar Câmera'}
+                    {cameraActive ? <Square size={13} /> : <Play size={13} />}
+                    <span>{cameraActive ? 'Desligar Câmera' : 'Ligar Câmera'}</span>
                   </button>
 
+                  {/* BUTTON DE CLICK SELECT DE PAINEL DE IA CÂMERA */}
+                  <div className="relative" ref={clickSelectContainerRef}>
+                    <button
+                      type="button"
+                      onClick={() => setIsClickSelectOpen((prev) => !prev)}
+                      data-curso-termo={`${traduzirTermoCurso('handleClick')} / ${traduzirTermoCurso('setItem')}`}
+                      className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs rounded-xl border border-slate-700 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Camera size={13} className="text-emerald-400" />
+                      <span>Click Select: {activePresetInfo.label}</span>
+                      <ChevronDown size={14} className="text-slate-400" />
+                    </button>
+
+                    {isClickSelectOpen && (
+                      <div className="absolute left-0 bottom-full mb-2 w-72 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-3 z-30 space-y-3">
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-bold text-slate-400">
+                            Lente da Câmera ({traduzirTermoCurso('setItem')})
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSelectCameraFacing('environment')}
+                              className={`px-2.5 py-2 rounded-xl text-xs font-semibold cursor-pointer border transition-colors ${
+                                cameraFacing === 'environment'
+                                  ? 'bg-emerald-600 text-white border-emerald-500'
+                                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:bg-slate-800'
+                              }`}
+                            >
+                              Traseira
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectCameraFacing('user')}
+                              className={`px-2.5 py-2 rounded-xl text-xs font-semibold cursor-pointer border transition-colors ${
+                                cameraFacing === 'user'
+                                  ? 'bg-emerald-600 text-white border-emerald-500'
+                                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:bg-slate-800'
+                              }`}
+                            >
+                              Frontal
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 pt-2 border-t border-slate-800">
+                          <div className="text-[11px] font-bold text-slate-400">
+                            Modo do Painel IA Câmera ({traduzirTermoCurso('JSON.stringify')})
+                          </div>
+                          <div className="space-y-1">
+                            {PAINEL_CAMERA_MODOS.map((preset) => (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => handleSelectPanelPreset(preset)}
+                                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer border transition-colors flex items-center justify-between ${
+                                  cameraPanelPreset === preset.id
+                                    ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40'
+                                    : 'bg-slate-950 text-slate-300 border-slate-800 hover:bg-slate-800'
+                                }`}
+                              >
+                                <span>{preset.label}</span>
+                                <span className="text-[10px] text-slate-400 font-mono">
+                                  {traduzirTermoCurso(preset.cursoTermo)}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* ANÁLISE POR IA */}
                   <button
+                    type="button"
                     onClick={triggerScan}
                     disabled={isScanning || !cameraActive}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-extrabold text-[10px] uppercase tracking-wider rounded-xl border-0 flex items-center gap-1.5 transition-all cursor-pointer"
+                    data-curso-termo={traduzirTermoCurso('onClick')}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold text-xs rounded-xl border-0 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <RefreshCw size={12} className={isScanning ? 'animate-spin' : ''} />
-                    {isScanning ? 'Analisando...' : 'Análise por IA'}
+                    <RefreshCw size={13} className={isScanning ? 'animate-spin' : ''} />
+                    <span>{isScanning ? 'Analisando...' : 'Análise por IA'}</span>
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2 text-[10px] text-slate-500 font-mono">
-                  <Wifi size={12} className="text-emerald-400" />
-                  <span>MODO OFFLINE ATIVO</span>
+                <div className="flex items-center gap-2 text-xs text-slate-300">
+                  <Database size={13} className="text-emerald-400" />
+                  <span data-curso-termo={traduzirTermoCurso('localStorage')}>
+                    {traduzirTermoCurso('localStorage')} ativo
+                  </span>
                 </div>
               </div>
 
-              {/* LIVE TERMINAL LOGGER */}
-              <div className="bg-slate-950 rounded-2xl border border-slate-850 overflow-hidden flex flex-col h-40">
-                <div className="bg-slate-950 px-4 py-2 border-b border-slate-900 flex items-center justify-between">
-                  <span className="text-[8px] font-mono font-bold tracking-widest text-slate-500 uppercase flex items-center gap-1.5">
-                    <Terminal size={10} className="text-emerald-500" /> CONSOLE LOG • ANTIGRAVITY v2.5
-                  </span>
+              {/* BARRA DE FUNÇÕES DE ARMAZENAMENTO DO CURSO */}
+              <div className="bg-slate-950/60 px-4 py-2.5 rounded-2xl border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-slate-300 font-mono text-[11px]">
+                  <span className="text-emerald-400 font-bold">Armazenagem:</span>
+                  <span>getItem ({traduzirTermoCurso('getItem')})</span>
+                  <span aria-hidden="true">·</span>
+                  <span>setItem ({traduzirTermoCurso('setItem')})</span>
+                  <span aria-hidden="true">·</span>
+                  <span>removeItem ({traduzirTermoCurso('removeItem')})</span>
+                  <span aria-hidden="true">·</span>
+                  <span>JSON.parse / JSON.stringify</span>
+                </div>
+
+                <div className="flex items-center gap-2">
                   <button
-                    onClick={() => setLogs([])}
-                    className="text-[8px] font-bold text-slate-500 hover:text-slate-300 border-0 bg-transparent cursor-pointer"
+                    type="button"
+                    onClick={handleSaveCourseNote}
+                    data-curso-termo={traduzirTermoCurso('save')}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold border border-slate-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
-                    LIMPAR
+                    <BookmarkPlus size={12} />
+                    <span>Salvar Nota ({notasCursoCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetVisionStorage}
+                    data-curso-termo={traduzirTermoCurso('removeItem')}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/50 text-slate-200 hover:text-rose-200 text-[11px] font-semibold border border-slate-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 size={12} />
+                    <span>Resetar Armazenagem</span>
                   </button>
                 </div>
-                <div className="flex-1 p-3.5 font-mono text-[9px] overflow-y-auto space-y-1.5 scrollbar-thin">
+              </div>
+
+              {/* CONSOLE DE LOGS DO PAINEL */}
+              <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden flex flex-col h-40">
+                <div className="bg-slate-950 px-4 py-2 border-b border-slate-800 flex items-center justify-between">
+                  <span className="text-[11px] font-mono font-semibold text-slate-400 flex items-center gap-2">
+                    <Terminal size={12} className="text-emerald-400" />
+                    Console de Logs ({traduzirTermoCurso('message')}) · {logs.length} registros
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClearStorageLogs}
+                    data-curso-termo={traduzirTermoCurso('removeItem')}
+                    className="text-[11px] font-semibold text-slate-400 hover:text-white border-0 bg-transparent cursor-pointer"
+                  >
+                    Limpar ({traduzirTermoCurso('removeItem')})
+                  </button>
+                </div>
+                <div className="flex-1 p-3.5 font-mono text-[11px] tabular-nums overflow-y-auto space-y-1.5">
                   {logs.length === 0 ? (
-                    <div className="text-slate-600 italic">Inicie uma leitura ou altere o módulo para gerar logs de rastreabilidade...</div>
+                    <div className="text-slate-500">
+                      Nenhum registro salvo. Use a câmera, o Click Select ou os módulos para gravar no armazenamento local.
+                    </div>
                   ) : (
-                    logs.map(log => (
+                    logs.map((log) => (
                       <div key={log.id} className="flex gap-2 items-start leading-relaxed">
-                        <span className="text-slate-600 shrink-0">[{log.timestamp}]</span>
-                        <span className={
-                          log.type === 'success' ? 'text-emerald-400 font-bold' : 
-                          log.type === 'warn' ? 'text-amber-400 font-bold' : 'text-slate-300'
-                        }>
+                        <span className="text-slate-500 shrink-0">[{log.timestamp}]</span>
+                        {log.cursoTag && (
+                          <span className="text-emerald-400 shrink-0">[{log.cursoTag}]</span>
+                        )}
+                        <span
+                          className={
+                            log.type === 'success'
+                              ? 'text-emerald-300 font-semibold'
+                              : log.type === 'warn'
+                              ? 'text-amber-300 font-semibold'
+                              : 'text-slate-200'
+                          }
+                        >
                           {log.msg}
                         </span>
                       </div>
@@ -566,129 +933,146 @@ export default function VisionAIModal({
                   )}
                 </div>
               </div>
-
             </div>
 
-            {/* WORKSPACE RIGHT: INTEGRATED MODULE PANEL */}
-            <div className="w-full lg:w-[400px] bg-slate-950/30 border-l border-slate-850 p-5 overflow-y-auto flex flex-col justify-between">
-              
+            {/* WORKSPACE DIREITO: 10 MÓDULOS INTEGRADOS */}
+            <div className="w-full lg:w-[400px] bg-slate-950/30 border-t lg:border-t-0 lg:border-l border-slate-800 p-5 overflow-y-auto flex flex-col justify-between">
               <div className="space-y-6">
-                
-                {/* 1. VISÃO GERAL TAB */}
+                {/* 1. VISÃO GERAL */}
                 {activeTab === 'overview' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('component')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Painel Geral</span>
-                      <h3 className="text-sm font-black text-white uppercase">Visão Multimodal</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        O Antigravity Vision AI consolida todos os sensores por câmera no mesmo núcleo de processamento.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Painel Geral ({traduzirTermoCurso('status')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">Visão Multimodal</h3>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Painel conectado ao dicionário do curso com estado de câmera, Click Select e armazenamento local.
                       </p>
                     </div>
 
-                    <div className="bg-slate-950 p-4 rounded-2xl border border-slate-850 space-y-3">
-                      <h4 className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">Sensores Prontos</h4>
-                      <div className="grid grid-cols-2 gap-2 text-[10px] font-bold uppercase text-slate-300">
-                        <div className="bg-slate-900 p-2 rounded-xl flex items-center gap-2 border border-slate-850">
-                          <Barcode size={12} className="text-emerald-400" /> EAN-13 GS1
-                        </div>
-                        <div className="bg-slate-900 p-2 rounded-xl flex items-center gap-2 border border-slate-850">
-                          <QrCode size={12} className="text-emerald-400" /> 2D Matrix
-                        </div>
-                        <div className="bg-slate-900 p-2 rounded-xl flex items-center gap-2 border border-slate-850">
-                          <Compass size={12} className="text-emerald-400" /> Detector
-                        </div>
-                        <div className="bg-slate-900 p-2 rounded-xl flex items-center gap-2 border border-slate-850">
-                          <FileText size={12} className="text-emerald-400" /> OCR Text
-                        </div>
+                    <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2.5 text-xs">
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-400">Estado da Câmera:</span>
+                        <span className={cameraLigadaReal ? 'text-emerald-400 font-bold' : 'text-amber-300 font-bold'}>
+                          {cameraLigadaReal ? 'Câmera Ligada' : cameraActive ? 'Ligada (Standby)' : 'Câmera Desligada'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-400">Lente Selecionada:</span>
+                        <span className="text-slate-200 font-semibold">
+                          {cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-400">Armazenagem ({traduzirTermoCurso('localStorage')}):</span>
+                        <span className="text-slate-200 font-mono text-[11px]">{storageFeedback}</span>
                       </div>
                     </div>
 
-                    <div className="bg-emerald-950/20 p-4 rounded-2xl border border-emerald-900/30 space-y-2">
-                      <div className="flex gap-2 text-emerald-400 items-start">
-                        <Check size={16} className="shrink-0 mt-0.5" />
-                        <div className="text-xs font-bold leading-tight">Como integrar as leituras?</div>
+                    <div className="bg-emerald-950/20 p-4 rounded-2xl border border-emerald-900/40 space-y-2">
+                      <div className="flex gap-2 text-emerald-400 items-center">
+                        <Check size={16} className="shrink-0" />
+                        <div className="text-xs font-bold">Como usar este painel</div>
                       </div>
-                      <p className="text-[10px] text-emerald-300/80 leading-relaxed">
-                        Selecione o produto acima, aponte a câmera e clique em <strong>Análise por IA</strong>. Os dados extraídos (peso, lote, validade, código de barras) serão automaticamente atualizados no produto.
+                      <p className="text-xs text-emerald-200/80 leading-relaxed">
+                        Selecione o produto no topo, escolha o modo no botão <strong>Click Select</strong>, mantenha a câmera ligada e clique em <strong>Análise por IA</strong>.
                       </p>
                     </div>
                   </div>
                 )}
 
-                {/* 2. BARCODE / GS1 TAB */}
+                {/* 2. CÓDIGO DE BARRAS */}
                 {activeTab === 'barcode' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('id')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Rastreador GS1</span>
-                      <h3 className="text-sm font-black text-white uppercase">Código de Barras</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        Suporte completo para códigos EAN-13, EAN-8, UPC e GTIN.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Rastreador GS1 ({traduzirTermoCurso('id')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">Código de Barras</h3>
+                      <p className="text-xs text-slate-300">
+                        Leitura e vinculação de códigos EAN-13, EAN-8, UPC e GTIN.
                       </p>
                     </div>
 
                     <div className="space-y-3">
                       <div>
-                        <label className="text-[8px] font-extrabold text-slate-500 uppercase tracking-widest block mb-1">Último Código Lido</label>
+                        <label className="text-xs font-semibold text-slate-400 block mb-1">
+                          Último Código Lido ({traduzirTermoCurso('value')})
+                        </label>
                         <div className="relative">
                           <Barcode size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-400" />
                           <input
                             type="text"
                             readOnly
                             value={scannedCode || 'Aguardando varredura...'}
-                            className="w-full pl-9 pr-4 py-2.5 bg-slate-950 border border-slate-850 rounded-xl text-xs font-mono font-bold text-emerald-400 focus:outline-none"
+                            className="w-full pl-9 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono tabular-nums font-bold text-emerald-400 focus:outline-none"
                           />
                         </div>
                       </div>
 
                       {scannedCode && (
-                        <div className="bg-slate-950 p-4 rounded-2xl border border-slate-850 space-y-2 font-mono text-[10px]">
-                          <div className="flex justify-between"><span className="text-slate-500">FORMATO:</span> <span className="text-slate-300 font-bold">{barcodeResult.format}</span></div>
-                          <div className="flex justify-between"><span className="text-slate-500">CATEGORIA:</span> <span className="text-slate-300 font-bold">{barcodeResult.category}</span></div>
-                          <div className="flex justify-between"><span className="text-slate-500">PRODUTOR:</span> <span className="text-slate-300 font-bold">{barcodeResult.manufacturer}</span></div>
+                        <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2 font-mono text-xs">
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Formato:</span>
+                            <span className="text-slate-200 font-bold">{barcodeResult.format}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Categoria ({traduzirTermoCurso('category')}):</span>
+                            <span className="text-slate-200 font-bold">{barcodeResult.category}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Produtor:</span>
+                            <span className="text-slate-200 font-bold">{barcodeResult.manufacturer}</span>
+                          </div>
                         </div>
                       )}
                     </div>
                   </div>
                 )}
 
-                {/* 3. QR CODE TAB */}
+                {/* 3. QR CODE */}
                 {activeTab === 'qrcode' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('find')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Leitor de QR</span>
-                      <h3 className="text-sm font-black text-white uppercase">QR Code / DataMatrix</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        Ideal para rastreabilidade de fardo e lotes agrícolas de produtores certificados.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Leitor de QR ({traduzirTermoCurso('find')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">QR Code / DataMatrix</h3>
+                      <p className="text-xs text-slate-300">
+                        Rastreabilidade de fardo e lotes agrícolas de produtores certificados.
                       </p>
                     </div>
 
-                    <div className="space-y-3">
-                      <div>
-                        <label className="text-[8px] font-extrabold text-slate-500 uppercase tracking-widest block mb-1">Conteúdo Lido</label>
-                        <textarea
-                          readOnly
-                          rows={3}
-                          value={scannedCode || 'Nenhum QR Code no frame...'}
-                          className="w-full p-3 bg-slate-950 border border-slate-850 rounded-xl text-xs font-mono font-bold text-emerald-400 focus:outline-none"
-                        />
-                      </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-400 block mb-1">
+                        Conteúdo Lido ({traduzirTermoCurso('input')})
+                      </label>
+                      <textarea
+                        readOnly
+                        rows={3}
+                        value={scannedCode || 'Nenhum QR Code no quadro...'}
+                        className="w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono font-bold text-emerald-400 focus:outline-none"
+                      />
                     </div>
                   </div>
                 )}
 
-                {/* 4. PRODUCT DETECTOR TAB */}
+                {/* 4. DETECTOR DE PRODUTOS */}
                 {activeTab === 'detector' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('search')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Visão Computacional</span>
-                      <h3 className="text-sm font-black text-white uppercase">Detector de Produtos</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        Utiliza a foto cadastrada na ficha técnica como modelo de aprendizado local para conferência de identidade.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Visão Computacional ({traduzirTermoCurso('search')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">Detector de Produtos</h3>
+                      <p className="text-xs text-slate-300">
+                        Usa a foto cadastrada na ficha técnica como referência para conferência visual.
                       </p>
                     </div>
 
                     {currentProduct ? (
-                      <div className="bg-slate-950 p-4 rounded-2xl border border-slate-850 space-y-3">
+                      <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3">
                         <div className="flex items-center gap-3">
                           {activeMeta?.fotoPrincipal ? (
                             <img
@@ -698,69 +1082,76 @@ export default function VisionAIModal({
                               referrerPolicy="no-referrer"
                             />
                           ) : (
-                            <div className="w-12 h-12 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-600">
+                            <div className="w-12 h-12 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-500">
                               <Image size={16} />
                             </div>
                           )}
                           <div>
-                            <span className="text-[8px] text-slate-500 font-extrabold uppercase block leading-none">MODELO DE REFERÊNCIA</span>
-                            <span className="text-xs font-black text-slate-200">{currentProduct.name.toUpperCase()}</span>
+                            <span className="text-[11px] text-slate-400 block">
+                              Referência ({traduzirTermoCurso('name')})
+                            </span>
+                            <span className="text-xs font-bold text-white">{currentProduct.name.toUpperCase()}</span>
                           </div>
                         </div>
 
                         {cameraActive && (
-                          <div className="bg-emerald-950/20 p-3 rounded-xl border border-emerald-900/30 flex items-center justify-between">
-                            <span className="text-[10px] font-bold text-emerald-400">Match de IA:</span>
-                            <span className="text-xs font-black text-emerald-400">97.4% CONFIDÊNCIA</span>
+                          <div className="bg-emerald-950/20 p-3 rounded-xl border border-emerald-900/40 flex items-center justify-between text-xs">
+                            <span className="font-semibold text-emerald-300">Correspondência IA:</span>
+                            <span className="font-mono tabular-nums font-bold text-emerald-400">97.4%</span>
                           </div>
                         )}
                       </div>
                     ) : (
-                      <div className="p-4 text-center bg-slate-950 border border-slate-850 rounded-2xl text-[10px] text-slate-500 font-bold uppercase">
-                        Selecione um produto para ativar o comparador de imagem.
+                      <div className="p-4 text-center bg-slate-950 border border-slate-800 rounded-2xl text-xs text-slate-400 font-semibold">
+                        Selecione um produto no topo para ativar o detector.
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* 5. OBJECT COUNTER TAB */}
+                {/* 5. CONTADOR AUTOMÁTICO */}
                 {activeTab === 'counter' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('length')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Conferência Automatizada</span>
-                      <h3 className="text-sm font-black text-white uppercase">Contador de Objetos</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        Contagem de volumes ou unidades no mesmo frame por contraste e segmentação geométrica.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Conferência Automatizada ({traduzirTermoCurso('length')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">Contador de Objetos</h3>
+                      <p className="text-xs text-slate-300">
+                        Contagem de volumes ou unidades por segmentação visual.
                       </p>
                     </div>
 
-                    <div className="bg-slate-950 p-5 rounded-2xl border border-slate-850 text-center space-y-2">
-                      <span className="text-[8px] text-slate-500 font-extrabold uppercase block tracking-widest">QUANTIDADE CONSTATADA</span>
-                      <div className="text-3xl font-mono font-black text-emerald-400 tracking-wider">
-                        {counterCount} <span className="text-sm">volumes</span>
+                    <div className="bg-slate-950 p-5 rounded-2xl border border-slate-800 text-center space-y-1">
+                      <span className="text-xs text-slate-400 font-semibold block">Quantidade constatada</span>
+                      <div className="text-3xl font-mono tabular-nums font-bold text-emerald-400">
+                        {counterCount} <span className="text-sm font-sans text-slate-300">volumes</span>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[8px] font-extrabold text-slate-500 uppercase tracking-widest block mb-1">Gênero Contagem</label>
+                        <label className="text-xs font-semibold text-slate-400 block mb-1">
+                          Tipo ({traduzirTermoCurso('type')})
+                        </label>
                         <select
                           value={counterType}
                           onChange={(e) => setCounterType(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-850 p-2.5 rounded-xl text-[10px] font-extrabold text-slate-300 focus:outline-none"
+                          className="w-full bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-xs font-semibold text-slate-200 focus:outline-none"
                         >
                           <option value="Unidades">Unidades Individuais</option>
-                          <option value="Caixas">Caixas / Engrados</option>
-                          <option value="Fardos">Fardos de Tecido/Saco</option>
+                          <option value="Caixas">Caixas / Engradados</option>
+                          <option value="Fardos">Fardos de Saco</option>
                         </select>
                       </div>
 
                       <button
+                        type="button"
                         onClick={() => {
                           setCounterCount(0);
-                          addLog('Contador zerado pelo operador.', 'info');
+                          addLog('Contador zerado pelo operador.', 'info', 'remove');
                         }}
-                        className="self-end py-2.5 bg-slate-900 border border-slate-800 text-slate-300 hover:text-white rounded-xl text-[10px] font-extrabold uppercase cursor-pointer"
+                        className="self-end py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl text-xs font-bold cursor-pointer"
                       >
                         Limpar Contador
                       </button>
@@ -768,78 +1159,99 @@ export default function VisionAIModal({
                   </div>
                 )}
 
-                {/* 6. OCR TEXT EXTRACTOR TAB */}
+                {/* 6. OCR LEITOR DE TEXTO */}
                 {activeTab === 'ocr' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('input')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Processamento de Caracteres</span>
-                      <h3 className="text-sm font-black text-white uppercase">OCR (Leitura de Rótulos)</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        Extraia lote, validade e outras marcações textuais diretamente de fotos ou etiquetas de caixas.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Processamento de Texto ({traduzirTermoCurso('input')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">OCR (Leitura de Rótulos)</h3>
+                      <p className="text-xs text-slate-300">
+                        Extrai lote, validade e peso diretamente de rótulos e etiquetas.
                       </p>
                     </div>
 
                     <div className="space-y-3 font-mono">
                       <div>
-                        <label className="text-[8px] font-extrabold text-slate-500 uppercase tracking-widest block mb-1 font-sans">Texto Bruto Extraído</label>
+                        <label className="text-xs font-semibold text-slate-400 block mb-1 font-sans">
+                          Texto Extraído ({traduzirTermoCurso('description')})
+                        </label>
                         <textarea
                           readOnly
                           rows={4}
                           value={ocrText || 'Aguardando captura ou análise por IA...'}
-                          className="w-full p-3 bg-slate-950 border border-slate-850 rounded-xl text-[10px] font-bold text-slate-300 focus:outline-none"
+                          className="w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 focus:outline-none"
                         />
                       </div>
 
                       {ocrResult.lote && (
-                        <div className="bg-slate-950 p-4 rounded-2xl border border-slate-850 space-y-2 text-[10px]">
-                          <div className="flex justify-between"><span className="text-slate-500">LOTE:</span> <span className="text-emerald-400 font-bold">{ocrResult.lote}</span></div>
-                          <div className="flex justify-between"><span className="text-slate-500">VALIDADE:</span> <span className="text-emerald-400 font-bold">{ocrResult.validade}</span></div>
-                          <div className="flex justify-between"><span className="text-slate-500">PESO:</span> <span className="text-emerald-400 font-bold">{ocrResult.peso?.toFixed(3)} kg</span></div>
+                        <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2 text-xs tabular-nums">
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Lote:</span>
+                            <span className="text-emerald-400 font-bold">{ocrResult.lote}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Validade ({traduzirTermoCurso('date')}):</span>
+                            <span className="text-emerald-400 font-bold">{ocrResult.validade}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Peso ({traduzirTermoCurso('value')}):</span>
+                            <span className="text-emerald-400 font-bold">{ocrResult.peso?.toFixed(3)} kg</span>
+                          </div>
                         </div>
                       )}
                     </div>
                   </div>
                 )}
 
-                {/* 7. BALANÇA LEITOR TAB */}
+                {/* 7. LEITOR DE BALANÇA */}
                 {activeTab === 'scale' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('value')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Pesagem Automatizada</span>
-                      <h3 className="text-sm font-black text-white uppercase">Leitor de Balança</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        Integração física com balanças USB, Bluetooth Smart ou leitura de visor via câmera OCR.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Pesagem ({traduzirTermoCurso('value')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">Leitor de Balança</h3>
+                      <p className="text-xs text-slate-300">
+                        Conexão por Bluetooth, USB, Serial ou leitura via câmera OCR.
                       </p>
                     </div>
 
-                    <div className="bg-slate-950 p-5 rounded-2xl border border-slate-850 text-center space-y-2">
-                      <span className="text-[8px] text-slate-500 font-extrabold uppercase block tracking-widest">Leitura Atual Balança</span>
-                      <div className="text-3xl font-mono font-black text-emerald-400 tracking-wider">
-                        {scaleWeight.toFixed(3)} <span className="text-sm">kg</span>
+                    <div className="bg-slate-950 p-5 rounded-2xl border border-slate-800 text-center space-y-2">
+                      <span className="text-xs text-slate-400 font-semibold block">Leitura atual</span>
+                      <div className="text-3xl font-mono tabular-nums font-bold text-emerald-400">
+                        {scaleWeight.toFixed(3)} <span className="text-sm font-sans text-slate-300">kg</span>
                       </div>
-                      <div className="text-[8.5px] text-slate-500 font-bold uppercase">
-                        STATUS: {scaleConnection === 'connected' ? '🟢 ESTABILIZADO' : scaleConnection === 'connecting' ? '🟡 CONECTANDO...' : '🔴 BALANÇA DESCONECTADA'}
+                      <div className="text-xs font-semibold text-slate-300">
+                        Situação:{' '}
+                        {scaleConnection === 'connected'
+                          ? 'Estabilizada'
+                          : scaleConnection === 'connecting'
+                          ? 'Conectando...'
+                          : 'Desconectada'}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[8px] font-extrabold text-slate-500 uppercase tracking-widest block mb-1">Canal Conexão</label>
+                        <label className="text-xs font-semibold text-slate-400 block mb-1">Canal</label>
                         <select
                           value={scaleMethod}
-                          onChange={(e) => setScaleMethod(e.target.value as any)}
-                          className="w-full bg-slate-950 border border-slate-850 p-2.5 rounded-xl text-[10px] font-extrabold text-slate-300 focus:outline-none"
+                          onChange={(e) => setScaleMethod(e.target.value as 'bluetooth' | 'usb' | 'serial' | 'ocr')}
+                          className="w-full bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-xs font-semibold text-slate-200 focus:outline-none"
                         >
-                          <option value="bluetooth">📶 Bluetooth Smart</option>
-                          <option value="usb">🔌 USB Direct</option>
-                          <option value="serial">📠 Serial Com Port</option>
-                          <option value="ocr">📷 OCR Visor</option>
+                          <option value="bluetooth">Bluetooth Smart</option>
+                          <option value="usb">USB Direct</option>
+                          <option value="serial">Serial Com Port</option>
+                          <option value="ocr">OCR Visor</option>
                         </select>
                       </div>
 
                       <button
+                        type="button"
                         onClick={connectScale}
-                        className="self-end py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-extrabold uppercase cursor-pointer border-0 shadow-md"
+                        className="self-end py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer border-0"
                       >
                         {scaleConnection === 'connected' ? 'Reconectar' : 'Parear Balança'}
                       </button>
@@ -847,55 +1259,58 @@ export default function VisionAIModal({
                   </div>
                 )}
 
-                {/* 8. EVIDENCE MULTIPHOTO TAB */}
+                {/* 8. EVIDÊNCIAS & FOTOS */}
                 {activeTab === 'evidence' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('save')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Auditoria de Qualidade</span>
-                      <h3 className="text-sm font-black text-white uppercase">Evidências e Fotos</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        Fotografe o produto, o lote e registre observações de conformidade física diretamente na ficha do produto.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Auditoria ({traduzirTermoCurso('image')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">Evidências e Fotos</h3>
+                      <p className="text-xs text-slate-300">
+                        Salve fotos e observações na ficha do produto selecionado.
                       </p>
                     </div>
 
                     {selectedProductId ? (
                       <div className="space-y-4">
-                        
-                        {/* Foto Principal */}
                         <div className="space-y-2">
-                          <label className="text-[9px] text-slate-400 font-extrabold uppercase tracking-widest block">Foto Principal do Lote</label>
+                          <label className="text-xs text-slate-400 font-semibold block">
+                            Foto Principal do Lote ({traduzirTermoCurso('image')})
+                          </label>
                           <div className="flex items-center gap-3">
                             {evidenceMainPhoto ? (
                               <div className="relative shrink-0">
                                 <img
                                   src={evidenceMainPhoto}
-                                  alt="Main"
+                                  alt="Foto principal"
                                   className="w-16 h-16 rounded-xl object-cover border border-slate-800"
                                   referrerPolicy="no-referrer"
                                 />
                                 <button
+                                  type="button"
                                   onClick={() => setEvidenceMainPhoto('')}
-                                  className="absolute -top-1.5 -right-1.5 bg-slate-900 text-white p-0.5 rounded-full hover:bg-red-500 border-0 cursor-pointer"
+                                  className="absolute -top-1.5 -right-1.5 bg-slate-900 text-white p-0.5 rounded-full hover:bg-rose-600 border border-slate-700 cursor-pointer"
                                 >
                                   <X size={10} />
                                 </button>
                               </div>
                             ) : (
-                              <div className="w-16 h-16 rounded-xl bg-slate-950 border border-dashed border-slate-800 flex items-center justify-center text-slate-600 shrink-0">
+                              <div className="w-16 h-16 rounded-xl bg-slate-950 border border-dashed border-slate-700 flex items-center justify-center text-slate-500 shrink-0">
                                 <Image size={18} />
                               </div>
                             )}
 
-                            <div className="flex-1 space-y-1.5">
+                            <div className="flex-1 space-y-2">
                               <input
                                 type="text"
-                                placeholder="Coloque o link da foto principal..."
+                                placeholder="Cole o link da foto principal..."
                                 value={evidenceMainPhoto}
                                 onChange={(e) => setEvidenceMainPhoto(e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-850 rounded-lg px-2.5 py-1.5 text-[9px] font-bold text-slate-300 focus:outline-none"
+                                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none"
                               />
-                              <label className="bg-slate-900 hover:bg-slate-850 text-slate-300 text-[8px] font-black uppercase tracking-wider px-2.5 py-1 rounded-md transition-all cursor-pointer inline-flex items-center gap-1 border border-slate-800">
-                                <Upload size={9} /> Carregar Foto
+                              <label className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 border border-slate-700">
+                                <Upload size={12} /> Carregar Foto
                                 <input
                                   type="file"
                                   accept="image/*"
@@ -915,28 +1330,28 @@ export default function VisionAIModal({
                           </div>
                         </div>
 
-                        {/* Fotos Auxiliares */}
                         <div className="space-y-2">
-                          <label className="text-[9px] text-slate-400 font-extrabold uppercase tracking-widest block">Fotos Auxiliares (Apoio)</label>
+                          <label className="text-xs text-slate-400 font-semibold block">Fotos Auxiliares</label>
                           <div className="flex flex-wrap gap-2 items-center">
                             {evidencePhotos.map((url, i) => (
                               <div key={i} className="relative">
                                 <img
                                   src={url}
-                                  alt="Aux"
+                                  alt="Auxiliar"
                                   className="w-12 h-12 rounded-lg object-cover border border-slate-800"
                                   referrerPolicy="no-referrer"
                                 />
                                 <button
+                                  type="button"
                                   onClick={() => setEvidencePhotos(evidencePhotos.filter((_, idx) => idx !== i))}
-                                  className="absolute -top-1.5 -right-1.5 bg-slate-900 text-white p-0.5 rounded-full hover:bg-red-500 border-0 cursor-pointer"
+                                  className="absolute -top-1.5 -right-1.5 bg-slate-900 text-white p-0.5 rounded-full hover:bg-rose-600 border border-slate-700 cursor-pointer"
                                 >
                                   <X size={8} />
                                 </button>
                               </div>
                             ))}
-                            
-                            <label className="w-12 h-12 rounded-lg border border-dashed border-slate-800 hover:border-slate-700 bg-slate-950/50 hover:bg-slate-950 flex flex-col items-center justify-center text-slate-600 cursor-pointer transition-all">
+
+                            <label className="w-12 h-12 rounded-lg border border-dashed border-slate-700 hover:border-slate-500 bg-slate-950 flex items-center justify-center text-slate-400 cursor-pointer transition-colors">
                               <Plus size={14} />
                               <input
                                 type="file"
@@ -956,153 +1371,180 @@ export default function VisionAIModal({
                           </div>
                         </div>
 
-                        {/* Observações */}
                         <div className="space-y-1.5">
-                          <label className="text-[9px] text-slate-400 font-extrabold uppercase tracking-widest block">Observações de Conformidade</label>
+                          <label className="text-xs text-slate-400 font-semibold block">
+                            Observações ({traduzirTermoCurso('description')})
+                          </label>
                           <textarea
                             rows={2}
                             placeholder="Notas de acondicionamento..."
                             value={evidenceNotes}
                             onChange={(e) => setEvidenceNotes(e.target.value)}
-                            className="w-full bg-slate-950 border border-slate-850 rounded-xl p-2.5 text-[10px] font-semibold text-slate-300 focus:outline-none"
+                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 focus:outline-none"
                           />
                         </div>
 
                         <button
+                          type="button"
                           onClick={saveEvidenceData}
-                          className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10px] uppercase tracking-wider rounded-xl transition-all border-0 cursor-pointer"
+                          data-curso-termo={traduzirTermoCurso('save')}
+                          className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors border-0 cursor-pointer"
                         >
-                          Salvar Evidências
+                          Salvar Evidências ({traduzirTermoCurso('save')})
                         </button>
-
                       </div>
                     ) : (
-                      <div className="p-4 text-center bg-slate-950 border border-slate-850 rounded-2xl text-[10px] text-slate-500 font-bold uppercase">
+                      <div className="p-4 text-center bg-slate-950 border border-slate-800 rounded-2xl text-xs text-slate-400 font-semibold">
                         Selecione um produto para gerenciar evidências.
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* 9. CONFERENCE LOGS TAB */}
+                {/* 9. CONFERÊNCIA DE ENTRADA */}
                 {activeTab === 'conference' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('update')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Inspeção de Lotes</span>
-                      <h3 className="text-sm font-black text-white uppercase">Conferência de Entrada</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        Valide se o lote físico e a quantidade na balança estão em conformidade com o estoque.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Inspeção de Lotes ({traduzirTermoCurso('update')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">Conferência de Entrada</h3>
+                      <p className="text-xs text-slate-300">
+                        Valide lote, validade e quantidade antes de aprovar a entrada no estoque.
                       </p>
                     </div>
 
                     {selectedProductId ? (
-                      <div className="bg-slate-950 p-4 rounded-2xl border border-slate-850 space-y-3">
-                        <div className="flex justify-between items-center text-[10px]">
-                          <span className="text-slate-500 font-bold uppercase">Lote atual:</span>
-                          <span className="text-white font-black font-mono">{activeMeta?.lote || 'Aguardando OCR'}</span>
-                        </div>
-                        
-                        <div className="flex justify-between items-center text-[10px]">
-                          <span className="text-slate-500 font-bold uppercase">Validade:</span>
-                          <span className="text-white font-black font-mono">{activeMeta?.validade || 'Aguardando OCR'}</span>
+                      <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3 text-xs">
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-400 font-semibold">Lote atual:</span>
+                          <span className="text-white font-bold font-mono">{activeMeta?.lote || 'Aguardando OCR'}</span>
                         </div>
 
-                        <div className="flex justify-between items-center text-[10px]">
-                          <span className="text-slate-500 font-bold uppercase">Peso Esperado:</span>
-                          <span className="text-white font-black font-mono">{currentProduct?.weightPerUnit?.toFixed(3) || '0.000'} kg</span>
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-400 font-semibold">Validade:</span>
+                          <span className="text-white font-bold font-mono tabular-nums">
+                            {activeMeta?.validade || 'Aguardando OCR'}
+                          </span>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-900 space-y-1">
-                          <label className="text-[8px] text-slate-500 font-extrabold uppercase tracking-widest block">Quantidade Contada</label>
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-400 font-semibold">Peso esperado:</span>
+                          <span className="text-white font-bold font-mono tabular-nums">
+                            {currentProduct?.weightPerUnit?.toFixed(3) || '0.000'} kg
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-400 font-semibold">Situação ({traduzirTermoCurso('status')}):</span>
+                          <span className="text-emerald-400 font-bold">
+                            {confStatus === 'verified' ? 'Aprovado' : 'Pendente'}
+                          </span>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-800 space-y-1">
+                          <label className="text-xs text-slate-400 font-semibold block">Quantidade Contada</label>
                           <input
                             type="number"
                             value={confQuantity}
                             onChange={(e) => setConfQuantity(Number(e.target.value))}
-                            className="w-full bg-slate-900 border border-slate-850 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-300 focus:outline-none"
+                            className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-2 text-xs font-mono tabular-nums font-bold text-slate-200 focus:outline-none"
                           />
                         </div>
 
-                        <div className="pt-2">
-                          <button
-                            onClick={() => {
-                              setConfStatus('verified');
-                              addLog('Lote conferido e aprovado pelo auditor.', 'success');
-                              
-                              const updated: ProductMetadata = {
-                                ...(productsSmartMetadata[selectedProductId] || {}),
-                                id: selectedProductId,
-                                situacao: 'Aprovado',
-                                productName: currentProduct?.name
-                              };
-                              onSaveMetadata(selectedProductId, updated);
-                            }}
-                            className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10px] uppercase tracking-wider rounded-xl transition-all border-0 cursor-pointer"
-                          >
-                            Aprovar Conferência
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfStatus('verified');
+                            addLog('Lote conferido e aprovado pelo operador.', 'success', 'update');
+
+                            const updated: ProductMetadata = {
+                              ...(productsSmartMetadata[selectedProductId] || {}),
+                              id: selectedProductId,
+                              situacao: 'Aprovado',
+                              productName: currentProduct?.name
+                            };
+                            onSaveMetadata(selectedProductId, updated);
+                          }}
+                          className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors border-0 cursor-pointer"
+                        >
+                          Aprovar Conferência ({traduzirTermoCurso('update')})
+                        </button>
                       </div>
                     ) : (
-                      <div className="p-4 text-center bg-slate-950 border border-slate-850 rounded-2xl text-[10px] text-slate-500 font-bold uppercase">
+                      <div className="p-4 text-center bg-slate-950 border border-slate-800 rounded-2xl text-xs text-slate-400 font-semibold">
                         Selecione um produto para realizar conferência.
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* 10. INVENTORY LOGS TAB */}
+                {/* 10. INVENTÁRIO RÁPIDO */}
                 {activeTab === 'inventory' && (
-                  <div className="space-y-4">
+                  <div className="space-y-4" data-curso-termo={traduzirTermoCurso('list')}>
                     <div className="space-y-1">
-                      <span className="text-[8px] text-emerald-500 font-extrabold uppercase tracking-widest block">Controle Geral</span>
-                      <h3 className="text-sm font-black text-white uppercase">Inventário Rápido</h3>
-                      <p className="text-[10px] text-slate-400 font-medium">
-                        Sumário das mercadorias de vendas monitoradas no estoque e conformidade.
+                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                        Controle Geral ({traduzirTermoCurso('list')})
+                      </span>
+                      <h3 className="text-base font-bold text-white">Inventário Rápido</h3>
+                      <p className="text-xs text-slate-300">
+                        Lista das mercadorias monitoradas no estoque e situação de conferência.
                       </p>
                     </div>
 
-                    <div className="bg-slate-950 rounded-2xl border border-slate-850 divide-y divide-slate-900 overflow-hidden max-h-[220px] overflow-y-auto">
-                      {products.map(p => {
-                        const m = productsSmartMetadata[p.id] || {};
-                        return (
-                          <div key={p.id} className="p-2.5 flex justify-between items-center text-[10px]">
-                            <div className="text-left">
-                              <span className="text-slate-300 font-black uppercase block">{p.name}</span>
-                              <span className="text-[8px] text-slate-500 font-mono">Lote: {m.lote || 'N/A'}</span>
+                    <div className="bg-slate-950 rounded-2xl border border-slate-800 divide-y divide-slate-800 overflow-hidden max-h-[240px] overflow-y-auto">
+                      {products.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-slate-400">
+                          Nenhum produto cadastrado no inventário.
+                        </div>
+                      ) : (
+                        products.map((p) => {
+                          const m = productsSmartMetadata[p.id] || {};
+                          return (
+                            <div key={p.id} className="p-3 flex justify-between items-center text-xs">
+                              <div className="text-left min-w-0 pr-2">
+                                <span className="text-slate-200 font-bold block truncate">{p.name}</span>
+                                <span className="text-[11px] text-slate-400 font-mono">Lote: {m.lote || 'N/A'}</span>
+                              </div>
+                              <span
+                                className={`px-2 py-0.5 rounded-lg text-[11px] font-bold shrink-0 ${
+                                  m.situacao === 'Aprovado'
+                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    : m.situacao === 'Quarentena'
+                                    ? 'bg-amber-500/15 text-amber-300'
+                                    : m.situacao === 'Descartado'
+                                    ? 'bg-rose-500/15 text-rose-300'
+                                    : 'bg-slate-800 text-slate-300'
+                                }`}
+                              >
+                                {m.situacao || 'Pendente'}
+                              </span>
                             </div>
-                            <span className={`px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase ${
-                              m.situacao === 'Aprovado' ? 'bg-emerald-500/10 text-emerald-400' :
-                              m.situacao === 'Quarentena' ? 'bg-orange-500/10 text-orange-400' :
-                              m.situacao === 'Descartado' ? 'bg-rose-500/10 text-rose-400' : 'bg-slate-800 text-slate-400'
-                            }`}>
-                              {m.situacao || 'Pendente'}
-                            </span>
-                          </div>
-                        );
-                      })}
+                          );
+                        })
+                      )}
                     </div>
                   </div>
                 )}
-
               </div>
 
-              {/* SAVE / UPDATE TRIGGER CONTAINER IN RIGHT WORKSPACE */}
-              <div className="pt-4 border-t border-slate-850 shrink-0">
+              {/* RODAPÉ (footer) */}
+              <footer
+                data-curso-termo={traduzirTermoCurso('footer')}
+                className="pt-4 border-t border-slate-800 shrink-0"
+              >
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-extrabold text-[10px] uppercase tracking-widest rounded-2xl transition-all border-0 cursor-pointer shadow-md"
+                  data-curso-termo={traduzirTermoCurso('close')}
+                  className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-bold text-xs rounded-xl transition-colors border border-slate-700 cursor-pointer"
                 >
                   Concluir e Sair do Vision AI
                 </button>
-              </div>
-
+              </footer>
             </div>
-
           </div>
-
         </div>
-
       </div>
     </div>
   );
