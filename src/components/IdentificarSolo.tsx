@@ -28,6 +28,9 @@ import {
   Activity
 } from "lucide-react";
 import { classificarImagemSolo, PrevisaoSolo, MetricasTensoresSolo } from "../services/localSoilClassifier";
+import { CURSO_DB, buscarTermoCurso } from "../cursoDatabase";
+
+const traduzirTermoCurso = (termo: string) => buscarTermoCurso(termo)?.significado || termo;
 
 export interface FracaoGranulometrica {
   fracao: string;
@@ -497,7 +500,11 @@ export default function IdentificarSolo() {
   });
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6"
+      data-curso-nome={CURSO_DB.nome}
+      data-curso-termo={traduzirTermoCurso("component")}
+    >
       {/* CABEÇALHO DA FERRAMENTA */}
       <div className="rounded-2xl border border-amber-900/10 bg-gradient-to-r from-amber-50 via-orange-50 to-stone-50 p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -510,10 +517,10 @@ export default function IdentificarSolo() {
                 <h2 className="text-xl font-bold text-stone-900">
                   Identificador de Solos Brasileiros (SiBCS)
                 </h2>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                <p className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   IA Local Offline
-                </span>
+                </p>
               </div>
               <p className="text-xs text-stone-600 mt-0.5">
                 Classificação automática por visão computacional direta na foto carregada
@@ -606,8 +613,8 @@ export default function IdentificarSolo() {
 
                 <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-4 flex flex-wrap items-center justify-between gap-3 text-white">
                   <div className="text-xs truncate max-w-xs sm:max-w-md">
-                    <span className="font-semibold block truncate">{nomeImagem}</span>
-                    <span className="text-stone-300 text-[11px]">Processada em memória volátil local</span>
+                    <p className="font-semibold block truncate">{nomeImagem}</p>
+                    <p className="text-stone-300 text-[11px]">Processada em memória volátil local</p>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -642,9 +649,9 @@ export default function IdentificarSolo() {
                     <ImageIcon className="h-7 w-7" />
                   </div>
                   <div>
-                    <span className="text-sm font-bold text-stone-800 group-hover:text-amber-800">
+                    <p className="text-sm font-bold text-stone-800 group-hover:text-amber-800">
                       Escolher Foto da Galeria
-                    </span>
+                    </p>
                     <p className="text-xs text-stone-500 mt-1">
                       JPG, PNG ou WebP com solo exposto
                     </p>
@@ -660,9 +667,9 @@ export default function IdentificarSolo() {
                     <Camera className="h-7 w-7" />
                   </div>
                   <div>
-                    <span className="text-sm font-bold text-stone-800 group-hover:text-amber-800">
+                    <p className="text-sm font-bold text-stone-800 group-hover:text-amber-800">
                       Tirar Foto com a Câmera
-                    </span>
+                    </p>
                     <p className="text-xs text-stone-500 mt-1">
                       Fotografe o perfil do solo ou trincheira
                     </p>
@@ -750,9 +757,9 @@ export default function IdentificarSolo() {
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-amber-600 px-3 py-0.5 text-xs font-bold uppercase tracking-wider text-white shadow-xs">
+                        <p className="rounded-full bg-amber-600 px-3 py-0.5 text-xs font-bold uppercase tracking-wider text-white shadow-xs">
                           Classe Mais Provável (SiBCS)
-                        </span>
+                        </p>
 
                         {/* TABELA DE FRAÇÕES AO LADO DO NOME PRINCIPAL */}
                         <button
@@ -762,18 +769,18 @@ export default function IdentificarSolo() {
                           title="Ver tabela de frações e diâmetro das partículas (mm)"
                         >
                           <Sliders className="h-3.5 w-3.5 text-amber-800" />
-                          <span>Frações & Diâmetro (mm)</span>
+                          Frações & Diâmetro (mm)
                           {mostrarFracoes ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                         </button>
                       </div>
 
                       {/* TÍTULO PRINCIPAL COM COMPOSIÇÃO ENTRE PARÊNTESES ( ) */}
                       <h3 className="text-xl sm:text-2xl font-black text-stone-900 tracking-tight leading-snug">
-                        <span>{resultados[0].classe}</span>
+                        <em className="not-italic">{resultados[0].classe}</em>
                         {resultados[0].dadosTecnicos?.tituloComposicao && (
-                          <span className="text-amber-800 font-bold ml-2 text-base sm:text-lg">
+                          <em className="not-italic text-amber-800 font-bold ml-2 text-base sm:text-lg">
                             ({resultados[0].dadosTecnicos.tituloComposicao})
-                          </span>
+                          </em>
                         )}
                       </h3>
                     </div>
@@ -785,20 +792,20 @@ export default function IdentificarSolo() {
                       return (
                         <div className="flex flex-col sm:items-end gap-1 bg-white/80 p-3 rounded-2xl border border-stone-200/80 shadow-xs">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-extrabold border shadow-2xs ${assertividade.corBg} ${assertividade.corTexto} ${assertividade.corBorda}`}>
+                            <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-extrabold border shadow-2xs ${assertividade.corBg} ${assertividade.corTexto} ${assertividade.corBorda}`}>
                               <IconeAssert className="h-3.5 w-3.5 shrink-0" />
-                              <span>{assertividade.rotulo}</span>
-                            </span>
+                              <p>{assertividade.rotulo}</p>
+                            </div>
                             <div className="flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-xl border border-amber-200">
-                              <span className="text-xs text-stone-500 font-medium">Concordância:</span>
-                              <span className="text-sm font-black text-amber-900">
+                              <label className="text-xs text-stone-500 font-medium">Concordância:</label>
+                              <p className="text-sm font-black text-amber-900">
                                 {(resultados[0].confianca * 100).toFixed(1)}%
-                              </span>
+                              </p>
                             </div>
                           </div>
-                          <span className="text-[10px] text-stone-500 font-medium">
+                          <p className="text-[10px] text-stone-500 font-medium">
                             Faixa: {assertividade.faixa} • {assertividade.descricao}
-                          </span>
+                          </p>
                         </div>
                       );
                     })()}
@@ -815,9 +822,9 @@ export default function IdentificarSolo() {
                           </h4>
                         </div>
                         {resultados[0].dadosTecnicos && (
-                          <span className="text-[11px] text-amber-900 font-medium">
-                            Fração dominante em <strong>{resultados[0].classe}</strong>: <span className="font-bold text-amber-950">{(resultados[0].dadosTecnicos.fracoesDestaque ?? []).join(", ")}</span>
-                          </span>
+                          <p className="text-[11px] text-amber-900 font-medium">
+                            Fração dominante em <strong>{resultados[0].classe}</strong>: <strong className="font-bold text-amber-950">{(resultados[0].dadosTecnicos.fracoesDestaque ?? []).join(", ")}</strong>
+                          </p>
                         )}
                       </div>
 
@@ -840,8 +847,8 @@ export default function IdentificarSolo() {
                                 >
                                   <td className="py-2 px-3">
                                     <div className="flex items-center gap-2">
-                                      <span className={`inline-block h-2.5 w-2.5 rounded-full ${isDestaque ? "bg-amber-600 ring-2 ring-amber-300" : "bg-stone-300"}`} />
-                                      <span className="font-bold text-stone-900">{item.fracao}</span>
+                                      <div className={`inline-block h-2.5 w-2.5 rounded-full ${isDestaque ? "bg-amber-600 ring-2 ring-amber-300" : "bg-stone-300"}`} />
+                                      <p className="font-bold text-stone-900">{item.fracao}</p>
                                     </div>
                                   </td>
                                   <td className="py-2 px-3 font-mono font-bold text-amber-900 whitespace-nowrap">
@@ -849,11 +856,11 @@ export default function IdentificarSolo() {
                                   </td>
                                   <td className="py-2 px-3 text-[11px]">
                                     {isDestaque ? (
-                                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-200/90 px-2 py-0.5 text-[10px] font-bold text-amber-950">
+                                      <p className="inline-flex items-center gap-1 rounded-md bg-amber-200/90 px-2 py-0.5 text-[10px] font-bold text-amber-950">
                                         ★ Componente típico de {resultados[0].classe}
-                                      </span>
+                                      </p>
                                     ) : (
-                                      <span className="text-stone-400 text-[10px]">{item.descricao}</span>
+                                      <p className="text-stone-400 text-[10px]">{item.descricao}</p>
                                     )}
                                   </td>
                                 </tr>
@@ -891,20 +898,20 @@ export default function IdentificarSolo() {
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-sky-950">
+                            <p className="text-xs font-bold text-sky-950">
                               Como esta foto foi lida e o resultado calculado?
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 text-emerald-800 font-extrabold px-2 py-0.5 rounded-md border border-emerald-300">
+                            </p>
+                            <p className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 text-emerald-800 font-extrabold px-2 py-0.5 rounded-md border border-emerald-300">
                               <ShieldCheck className="h-3 w-3" /> Fonte 100% Segura & Offline
-                            </span>
+                            </p>
                           </div>
-                          <span className="text-[11px] text-sky-700 block mt-0.5">
+                          <p className="text-[11px] text-sky-700 block mt-0.5">
                             Metodologia científica por tensores de cor (Munsell), reflectância de óxidos de ferro e textura
-                          </span>
+                          </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1 text-xs font-bold text-sky-800 shrink-0 ml-2">
-                        <span>{mostrarExplicacaoMetodologia ? "Ocultar" : "Explicar"}</span>
+                        {mostrarExplicacaoMetodologia ? "Ocultar" : "Explicar"}
                         {mostrarExplicacaoMetodologia ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                       </div>
                     </button>
@@ -915,7 +922,7 @@ export default function IdentificarSolo() {
                         <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
                           <div className="flex items-center gap-2 text-emerald-950 font-bold text-xs mb-1">
                             <ShieldCheck className="h-4 w-4 text-emerald-700" />
-                            <span>Essa fonte é segura? O resultado é positivo e confiável?</span>
+                            <p>Essa fonte é segura? O resultado é positivo e confiável?</p>
                           </div>
                           <p className="text-emerald-900 leading-relaxed text-[11px]">
                             <strong>Sim, é 100% segura e privada.</strong> O modelo de inteligência artificial roda inteiramente <em>dentro do seu próprio navegador</em> através do <strong>TensorFlow.js</strong>. Nenhuma foto do seu solo, lavoura ou propriedade rural é enviada para a internet ou armazenada em servidores externos. O processamento é instantâneo e opera mesmo totalmente offline.
@@ -960,42 +967,42 @@ export default function IdentificarSolo() {
                         {resultados[0].metricas && (
                           <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
                             <div className="flex items-center justify-between">
-                              <span className="font-bold text-amber-950 flex items-center gap-1.5 text-xs">
+                              <p className="font-bold text-amber-950 flex items-center gap-1.5 text-xs">
                                 <Sparkles className="h-3.5 w-3.5 text-amber-800" />
                                 Índices Tensoriais Extraídos da Foto Atual:
-                              </span>
-                              <span className="text-[10px] font-mono text-amber-900 bg-amber-200/60 px-2 py-0.5 rounded">
+                              </p>
+                              <p className="text-[10px] font-mono text-amber-900 bg-amber-200/60 px-2 py-0.5 rounded">
                                 TensorFlow.js Live Sensor
-                              </span>
+                              </p>
                             </div>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                               <div className="bg-white p-2 rounded-lg border border-amber-200">
-                                <span className="text-stone-500 block text-[10px]">Reflectância Vermelha:</span>
-                                <span className="font-bold text-rose-700 font-mono">
+                                <label className="text-stone-500 block text-[10px]">Reflectância Vermelha:</label>
+                                <p className="font-bold text-rose-700 font-mono">
                                   {(resultados[0].metricas.indiceVermelho * 100).toFixed(1)}%
-                                </span>
-                                <span className="text-[9px] text-stone-400 block">Óxidos de ferro / Hematita</span>
+                                </p>
+                                <p className="text-[9px] text-stone-400 block">Óxidos de ferro / Hematita</p>
                               </div>
                               <div className="bg-white p-2 rounded-lg border border-amber-200">
-                                <span className="text-stone-500 block text-[10px]">Reflectância Amarela:</span>
-                                <span className="font-bold text-amber-700 font-mono">
+                                <label className="text-stone-500 block text-[10px]">Reflectância Amarela:</label>
+                                <p className="font-bold text-amber-700 font-mono">
                                   {(resultados[0].metricas.indiceAmarelo * 100).toFixed(1)}%
-                                </span>
-                                <span className="text-[9px] text-stone-400 block">Goethita / Intemperismo</span>
+                                </p>
+                                <p className="text-[9px] text-stone-400 block">Goethita / Intemperismo</p>
                               </div>
                               <div className="bg-white p-2 rounded-lg border border-amber-200">
-                                <span className="text-stone-500 block text-[10px]">Luminância Média:</span>
-                                <span className="font-bold text-stone-800 font-mono">
+                                <label className="text-stone-500 block text-[10px]">Luminância Média:</label>
+                                <p className="font-bold text-stone-800 font-mono">
                                   {(resultados[0].metricas.luminosidade * 100).toFixed(1)}%
-                                </span>
-                                <span className="text-[9px] text-stone-400 block">Claridade do perfil</span>
+                                </p>
+                                <p className="text-[9px] text-stone-400 block">Claridade do perfil</p>
                               </div>
                               <div className="bg-white p-2 rounded-lg border border-amber-200">
-                                <span className="text-stone-500 block text-[10px]">Índice Matéria Orgânica:</span>
-                                <span className="font-bold text-stone-900 font-mono">
+                                <label className="text-stone-500 block text-[10px]">Índice Matéria Orgânica:</label>
+                                <p className="font-bold text-stone-900 font-mono">
                                   {(resultados[0].metricas.indiceMateriaOrganica * 100).toFixed(1)}%
-                                </span>
-                                <span className="text-[9px] text-stone-400 block">Escurecimento por húmus</span>
+                                </p>
+                                <p className="text-[9px] text-stone-400 block">Escurecimento por húmus</p>
                               </div>
                             </div>
                           </div>
@@ -1003,9 +1010,9 @@ export default function IdentificarSolo() {
 
                         {/* Como garantir 100% de precisão visual */}
                         <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 space-y-1 text-[11px] text-stone-700">
-                          <span className="font-bold text-stone-900 block text-xs">
+                          <p className="font-bold text-stone-900 block text-xs">
                             💡 Dicas para alcançar a faixa de Alta Precisão (≥ 80%):
-                          </span>
+                          </p>
                           <ul className="list-disc list-inside space-y-0.5 ml-1 text-stone-600">
                             <li><strong>Limpeza superficial:</strong> Remova gravetos, folhas secas ou pedras soltas que possam encobrir a cor real do solo.</li>
                             <li><strong>Iluminação natural suave:</strong> Evite luz solar muito forte ao meio-dia (provoca reflexos esbranquiçados) e sombras escuras.</li>
@@ -1021,10 +1028,10 @@ export default function IdentificarSolo() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                       {/* CARD 1: COMPOSIÇÃO TEXTURAL */}
                       <div className="rounded-xl bg-white p-3.5 border-2 border-amber-200/90 shadow-2xs">
-                        <span className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
+                        <p className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
                           <Sliders className="h-4 w-4 text-amber-700" />
                           Composição Textural do Solo:
-                        </span>
+                        </p>
                         <p className="mt-1 text-stone-800 leading-relaxed font-medium">
                           {resultados[0].dadosTecnicos.composicaoTextural}
                         </p>
@@ -1032,10 +1039,10 @@ export default function IdentificarSolo() {
 
                       {/* CARD 2: COMPOSIÇÃO MINERALÓGICA */}
                       <div className="rounded-xl bg-white p-3.5 border-2 border-amber-200/90 shadow-2xs">
-                        <span className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
+                        <p className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
                           <Sparkles className="h-4 w-4 text-amber-700" />
                           Composição Mineralógica & Argilominerais:
-                        </span>
+                        </p>
                         <p className="mt-1 text-stone-800 leading-relaxed font-medium">
                           {resultados[0].dadosTecnicos.composicaoMineral}
                         </p>
@@ -1043,20 +1050,20 @@ export default function IdentificarSolo() {
 
                       <div className="space-y-3">
                         <div className="rounded-xl bg-white p-3.5 border border-stone-200">
-                          <span className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
+                          <p className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
                             <Layers3 className="h-3.5 w-3.5" />
                             Características Diagnósticas:
-                          </span>
+                          </p>
                           <p className="mt-1 text-stone-700 leading-relaxed">
                             {resultados[0].dadosTecnicos.caracteristicas}
                           </p>
                         </div>
 
                         <div className="rounded-xl bg-white p-3.5 border border-stone-200">
-                          <span className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
+                          <p className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
                             <Droplets className="h-3.5 w-3.5" />
                             Drenagem Típica:
-                          </span>
+                          </p>
                           <p className="mt-1 text-stone-700">
                             {resultados[0].dadosTecnicos.drenagem}
                           </p>
@@ -1065,20 +1072,20 @@ export default function IdentificarSolo() {
 
                       <div className="space-y-3">
                         <div className="rounded-xl bg-white p-3.5 border border-stone-200">
-                          <span className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
+                          <p className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
                             <Sprout className="h-3.5 w-3.5" />
                             Coloração do Perfil:
-                          </span>
+                          </p>
                           <p className="mt-1 text-stone-700">
                             {resultados[0].dadosTecnicos.cor}
                           </p>
                         </div>
 
                         <div className="rounded-xl bg-white p-3.5 border border-stone-200">
-                          <span className="font-bold text-stone-900 flex items-center gap-1.5 text-rose-800">
+                          <p className="font-bold text-stone-900 flex items-center gap-1.5 text-rose-800">
                             <AlertCircle className="h-3.5 w-3.5" />
                             Limitações e Manejo:
-                          </span>
+                          </p>
                           <p className="mt-1 text-stone-700 leading-relaxed">
                             {resultados[0].dadosTecnicos.limitacoes}
                           </p>
@@ -1088,13 +1095,13 @@ export default function IdentificarSolo() {
                       {/* Card de Frações Granulométricas da Ordem */}
                       <div className="rounded-xl bg-white p-3.5 border border-amber-200 md:col-span-2">
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                          <span className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
+                          <p className="font-bold text-stone-900 flex items-center gap-1.5 text-amber-900">
                             <Sliders className="h-3.5 w-3.5" />
                             Frações Granulométricas Dominantes no Perfil:
-                          </span>
-                          <span className="text-[11px] font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
+                          </p>
+                          <p className="text-[11px] font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
                             {(resultados[0].dadosTecnicos.fracoesDestaque ?? []).join(" • ")}
-                          </span>
+                          </p>
                         </div>
                         <p className="mt-1 text-stone-700 leading-relaxed text-xs">
                           {resultados[0].dadosTecnicos.fracoesPredominantes}
@@ -1103,7 +1110,7 @@ export default function IdentificarSolo() {
                           {TABELA_FRACOES_GRANULOMETRICAS.map((f) => {
                             const destaque = itemEhDestaqueParaSolo(resultados[0].classe, f.fracao);
                             return (
-                              <span
+                              <div
                                 key={f.fracao}
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] border ${
                                   destaque 
@@ -1111,9 +1118,9 @@ export default function IdentificarSolo() {
                                     : "bg-stone-50 border-stone-200 text-stone-500"
                                 }`}
                               >
-                                <span>{f.fracao}:</span>
-                                <span className="font-mono">{f.diametro} mm</span>
-                              </span>
+                                <p>{f.fracao}:</p>
+                                <p className="font-mono">{f.diametro} mm</p>
+                              </div>
                             );
                           })}
                         </div>
@@ -1144,24 +1151,24 @@ export default function IdentificarSolo() {
                         >
                           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 border-b border-stone-100 pb-2">
                             <div>
-                              <span className="font-bold text-stone-900 text-sm block">
+                              <p className="font-bold text-stone-900 text-sm block">
                                 {item.classe}
-                              </span>
+                              </p>
                               {item.dadosTecnicos?.tituloComposicao && (
-                                <span className="text-[11px] font-semibold text-amber-800 block mt-0.5">
+                                <p className="text-[11px] font-semibold text-amber-800 block mt-0.5">
                                   ({item.dadosTecnicos.tituloComposicao})
-                                </span>
+                                </p>
                               )}
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border ${altAssert.corBg} ${altAssert.corTexto} ${altAssert.corBorda}`}>
+                              <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border ${altAssert.corBg} ${altAssert.corTexto} ${altAssert.corBorda}`}>
                                 <IconeAlt className="h-3 w-3" />
-                                <span>{altAssert.rotulo}</span>
-                              </span>
-                              <span className="rounded-lg bg-stone-100 px-2 py-0.5 text-xs font-black text-stone-800">
+                                <p>{altAssert.rotulo}</p>
+                              </div>
+                              <p className="rounded-lg bg-stone-100 px-2 py-0.5 text-xs font-black text-stone-800">
                                 {(item.confianca * 100).toFixed(1)}%
-                              </span>
+                              </p>
                             </div>
                           </div>
 
@@ -1176,9 +1183,9 @@ export default function IdentificarSolo() {
                             <div className="space-y-2 text-xs">
                               {/* Composição Textural Resumida */}
                               <div className="rounded-lg bg-stone-50 p-2 border border-stone-200/60">
-                                <span className="text-[10px] font-bold text-amber-900 uppercase block">
+                                <p className="text-[10px] font-bold text-amber-900 uppercase block">
                                   Composição Textural:
-                                </span>
+                                </p>
                                 <p className="text-[11px] text-stone-700 mt-0.5 line-clamp-2">
                                   {item.dadosTecnicos.composicaoTextural}
                                 </p>
@@ -1186,9 +1193,9 @@ export default function IdentificarSolo() {
 
                               {/* Composição Mineralógica Resumida */}
                               <div className="rounded-lg bg-stone-50 p-2 border border-stone-200/60">
-                                <span className="text-[10px] font-bold text-amber-900 uppercase block">
+                                <p className="text-[10px] font-bold text-amber-900 uppercase block">
                                   Mineralogia & Argilominerais:
-                                </span>
+                                </p>
                                 <p className="text-[11px] text-stone-700 mt-0.5 line-clamp-2">
                                   {item.dadosTecnicos.composicaoMineral}
                                 </p>
@@ -1198,24 +1205,24 @@ export default function IdentificarSolo() {
 
                           {item.dadosTecnicos && (
                             <div className="pt-1 border-t border-stone-100 space-y-1">
-                              <span className="text-[10px] font-bold text-stone-500 uppercase block">
+                              <p className="text-[10px] font-bold text-stone-500 uppercase block">
                                 Frações Granulométricas:
-                              </span>
+                              </p>
                               <div className="flex flex-wrap gap-1">
                                 {(item.dadosTecnicos.fracoesDestaque ?? []).map((fn) => {
                                   const fInfo = TABELA_FRACOES_GRANULOMETRICAS.find((f) => f.fracao === fn);
                                   return (
-                                    <span
+                                    <div
                                       key={fn}
                                       className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
                                     >
-                                      <span>{fn}</span>
+                                      <p>{fn}</p>
                                       {fInfo && (
-                                        <span className="font-mono text-[9px] text-amber-700 font-bold">
+                                        <p className="font-mono text-[9px] text-amber-700 font-bold">
                                           ({fInfo.diametro} mm)
-                                        </span>
+                                        </p>
                                       )}
-                                    </span>
+                                    </div>
                                   );
                                 })}
                               </div>
@@ -1243,7 +1250,7 @@ export default function IdentificarSolo() {
               <div className="rounded-xl border border-stone-200 bg-stone-50 p-3.5 text-[11px] text-stone-600 flex items-start gap-2.5">
                 <Mountain className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-stone-800">Nota Técnica e Pedológica:</span> A análise por imagem identifica correlações de cor, uniformidade e textura do perfil exposto. A classificação final definitiva conforme as normas da Embrapa (SiBCS) requer coleta em trincheira com análise textural em laboratório e determinação química da saturação por bases (V%).
+                  <strong className="font-semibold text-stone-800">Nota Técnica e Pedológica:</strong> A análise por imagem identifica correlações de cor, uniformidade e textura do perfil exposto. A classificação final definitiva conforme as normas da Embrapa (SiBCS) requer coleta em trincheira com análise textural em laboratório e determinação química da saturação por bases (V%).
                 </div>
               </div>
             </div>
@@ -1265,16 +1272,16 @@ export default function IdentificarSolo() {
                 className="w-full rounded-xl border border-stone-300 bg-white py-2 pl-9 pr-4 text-xs placeholder:text-stone-400 focus:border-amber-600 focus:outline-none focus:ring-1 focus:ring-amber-600"
               />
             </div>
-            <span className="text-xs text-stone-500 font-medium">
+            <p className="text-xs text-stone-500 font-medium">
               {classesFiltradas.length} de {CLASSES_SOLO.length} ordens listadas
-            </span>
+            </p>
           </div>
 
           {/* Filtro Rápido por Fração Granulométrica (Diâmetro das Partículas) */}
           <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
               <Sliders className="h-3.5 w-3.5 text-amber-800" />
-              <span>Filtrar por Fração Granulométrica e Diâmetro (mm):</span>
+              <p>Filtrar por Fração Granulométrica e Diâmetro (mm):</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -1299,8 +1306,8 @@ export default function IdentificarSolo() {
                       : "bg-white text-stone-700 hover:bg-amber-100 border border-stone-200"
                   }`}
                 >
-                  <span>{f.fracao}</span>
-                  <span className="font-mono text-[10px] opacity-80">({f.diametro} mm)</span>
+                  {f.fracao}
+                  <em className="not-italic font-mono text-[10px] opacity-80">({f.diametro} mm)</em>
                 </button>
               ))}
             </div>
@@ -1321,9 +1328,9 @@ export default function IdentificarSolo() {
                           {solo.nome}
                         </h4>
                       </div>
-                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200">
+                      <p className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200">
                         SiBCS
-                      </span>
+                      </p>
                     </div>
                     {/* TÍTULO COM COMPOSIÇÃO ENTRE PARÊNTESES ( ) */}
                     <p className="text-xs font-bold text-amber-900 mt-1 leading-snug">
@@ -1334,10 +1341,10 @@ export default function IdentificarSolo() {
                   <div className="space-y-2.5 text-xs">
                     {/* Card de Composição Textural */}
                     <div className="rounded-xl bg-amber-50/50 p-2.5 border border-amber-200/80">
-                      <span className="font-bold text-amber-950 flex items-center gap-1 text-[11px]">
+                      <p className="font-bold text-amber-950 flex items-center gap-1 text-[11px]">
                         <Sliders className="h-3 w-3 text-amber-700" />
                         Composição Textural:
-                      </span>
+                      </p>
                       <p className="text-stone-700 text-[11px] mt-0.5 leading-relaxed font-medium">
                         {solo.composicaoTextural}
                       </p>
@@ -1345,57 +1352,57 @@ export default function IdentificarSolo() {
 
                     {/* Card de Composição Mineralógica */}
                     <div className="rounded-xl bg-amber-50/50 p-2.5 border border-amber-200/80">
-                      <span className="font-bold text-amber-950 flex items-center gap-1 text-[11px]">
+                      <p className="font-bold text-amber-950 flex items-center gap-1 text-[11px]">
                         <Sparkles className="h-3 w-3 text-amber-700" />
                         Composição Mineralógica:
-                      </span>
+                      </p>
                       <p className="text-stone-700 text-[11px] mt-0.5 leading-relaxed font-medium">
                         {solo.composicaoMineral}
                       </p>
                     </div>
 
                     <div>
-                      <span className="font-semibold text-stone-800 block">Características Diagnósticas:</span>
+                      <p className="font-semibold text-stone-800 block">Características Diagnósticas:</p>
                       <p className="text-stone-600 text-[11px] mt-0.5">{solo.caracteristicas}</p>
                     </div>
 
                     <div>
-                      <span className="font-semibold text-stone-800 block">Coloração Típica:</span>
+                      <p className="font-semibold text-stone-800 block">Coloração Típica:</p>
                       <p className="text-stone-600 text-[11px] mt-0.5">{solo.cor}</p>
                     </div>
 
                     <div>
-                      <span className="font-semibold text-stone-800 block">Drenagem Natural:</span>
+                      <p className="font-semibold text-stone-800 block">Drenagem Natural:</p>
                       <p className="text-stone-600 text-[11px] mt-0.5">{solo.drenagem}</p>
                     </div>
 
                     {/* Frações e Diâmetro da Partícula no Card */}
                     <div className="rounded-lg bg-stone-50 p-2 border border-stone-200">
-                      <span className="font-bold text-stone-900 block text-[11px]">
+                      <p className="font-bold text-stone-900 block text-[11px]">
                         Frações & Granulometria Típica (mm):
-                      </span>
+                      </p>
                       <div className="flex flex-wrap gap-1 mt-1">
                         {solo.fracoesDestaque.map((fn) => {
                           const fInfo = TABELA_FRACOES_GRANULOMETRICAS.find((f) => f.fracao === fn);
                           return (
-                            <span
+                            <div
                               key={fn}
                               className="inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-amber-950 border border-stone-200 shadow-2xs"
                             >
-                              <span>{fn}</span>
+                              <p>{fn}</p>
                               {fInfo && (
-                                <span className="font-mono text-[9px] text-amber-700 font-bold">
+                                <p className="font-mono text-[9px] text-amber-700 font-bold">
                                   ({fInfo.diametro} mm)
-                                </span>
+                                </p>
                               )}
-                            </span>
+                            </div>
                           );
                         })}
                       </div>
                     </div>
 
                     <div className="rounded-lg bg-rose-50/70 p-2 border border-rose-100">
-                      <span className="font-bold text-rose-900 block text-[11px]">Limitações:</span>
+                      <p className="font-bold text-rose-900 block text-[11px]">Limitações:</p>
                       <p className="text-rose-800 text-[11px] mt-0.5">{solo.limitacoes}</p>
                     </div>
                   </div>
@@ -1487,22 +1494,22 @@ export default function IdentificarSolo() {
                     )}
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-stone-900">
+                        <p className="text-sm font-bold text-stone-900">
                           {item.resultados[0]?.classe || "Classe identificada"}
-                        </span>
+                        </p>
                         {item.resultados[0]?.dadosTecnicos?.tituloComposicao && (
-                          <span className="text-xs font-semibold text-amber-800 hidden sm:inline">
+                          <p className="text-xs font-semibold text-amber-800 hidden sm:inline">
                             ({item.resultados[0].dadosTecnicos.tituloComposicao})
-                          </span>
+                          </p>
                         )}
                         {item.resultados[0] && (
-                          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                          <p className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
                             {(item.resultados[0].confianca * 100).toFixed(1)}%
-                          </span>
+                          </p>
                         )}
                       </div>
                       <p className="text-xs text-stone-500 mt-0.5">{item.nomeImagem}</p>
-                      <span className="text-[11px] text-stone-400">{item.data}</span>
+                      <p className="text-[11px] text-stone-400">{item.data}</p>
                     </div>
                   </div>
 
@@ -1543,8 +1550,8 @@ export default function IdentificarSolo() {
               <div>
                 <h3 className="text-lg font-black text-stone-900 flex items-center gap-2">
                   <Layers3 className="h-5 w-5 text-amber-700" />
-                  <span>{soloDetalheModal.nome}</span>
-                  <span className="text-xs font-normal text-stone-400">(SiBCS)</span>
+                  <em className="not-italic">{soloDetalheModal.nome}</em>
+                  <em className="not-italic text-xs font-normal text-stone-400">(SiBCS)</em>
                 </h3>
                 <p className="text-xs font-bold text-amber-800 mt-0.5">
                   ({soloDetalheModal.tituloComposicao})
@@ -1562,10 +1569,10 @@ export default function IdentificarSolo() {
             <div className="space-y-3 text-xs">
               {/* Composição Textural no Modal */}
               <div className="rounded-xl bg-amber-50/70 p-3 border border-amber-200">
-                <span className="font-bold text-amber-950 flex items-center gap-1.5 text-xs">
+                <p className="font-bold text-amber-950 flex items-center gap-1.5 text-xs">
                   <Sliders className="h-3.5 w-3.5 text-amber-700" />
                   Composição Textural:
-                </span>
+                </p>
                 <p className="text-stone-800 mt-1 leading-relaxed font-medium">
                   {soloDetalheModal.composicaoTextural}
                 </p>
@@ -1573,40 +1580,40 @@ export default function IdentificarSolo() {
 
               {/* Composição Mineralógica no Modal */}
               <div className="rounded-xl bg-amber-50/70 p-3 border border-amber-200">
-                <span className="font-bold text-amber-950 flex items-center gap-1.5 text-xs">
+                <p className="font-bold text-amber-950 flex items-center gap-1.5 text-xs">
                   <Sparkles className="h-3.5 w-3.5 text-amber-700" />
                   Composição Mineralógica & Argilominerais:
-                </span>
+                </p>
                 <p className="text-stone-800 mt-1 leading-relaxed font-medium">
                   {soloDetalheModal.composicaoMineral}
                 </p>
               </div>
 
               <div className="rounded-xl bg-stone-50 p-3">
-                <span className="font-bold text-stone-900 block">Características Diagnósticas:</span>
+                <p className="font-bold text-stone-900 block">Características Diagnósticas:</p>
                 <p className="text-stone-700 mt-1">{soloDetalheModal.caracteristicas}</p>
               </div>
 
               <div className="rounded-xl bg-stone-50 p-3">
-                <span className="font-bold text-stone-900 block">Coloração Típica:</span>
+                <p className="font-bold text-stone-900 block">Coloração Típica:</p>
                 <p className="text-stone-700 mt-1">{soloDetalheModal.cor}</p>
               </div>
 
               <div className="rounded-xl bg-stone-50 p-3">
-                <span className="font-bold text-stone-900 block">Drenagem Natural:</span>
+                <p className="font-bold text-stone-900 block">Drenagem Natural:</p>
                 <p className="text-stone-700 mt-1">{soloDetalheModal.drenagem}</p>
               </div>
 
               {/* Tabela de Frações no Modal */}
               <div className="rounded-xl bg-amber-50/80 p-3.5 border border-amber-200">
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="font-bold text-amber-950 flex items-center gap-1.5">
+                  <p className="font-bold text-amber-950 flex items-center gap-1.5">
                     <Sliders className="h-3.5 w-3.5 text-amber-800" />
                     Frações & Granulometria (mm):
-                  </span>
-                  <span className="text-[10px] font-bold text-amber-900 bg-white px-2 py-0.5 rounded border border-amber-200">
+                  </p>
+                  <p className="text-[10px] font-bold text-amber-900 bg-white px-2 py-0.5 rounded border border-amber-200">
                     {(soloDetalheModal.fracoesDestaque ?? []).join(" • ")}
-                  </span>
+                  </p>
                 </div>
                 <p className="text-stone-700 text-xs mb-2.5">
                   {soloDetalheModal.fracoesPredominantes}
@@ -1630,7 +1637,7 @@ export default function IdentificarSolo() {
                             className={isDestaque ? "bg-amber-100/50 font-bold text-amber-950" : ""}
                           >
                             <td className="py-1.5 px-2.5 flex items-center gap-1.5">
-                              <span className={`inline-block h-2 w-2 rounded-full ${isDestaque ? "bg-amber-600" : "bg-stone-300"}`} />
+                              <div className={`inline-block h-2 w-2 rounded-full ${isDestaque ? "bg-amber-600" : "bg-stone-300"}`} />
                               {item.fracao}
                             </td>
                             <td className="py-1.5 px-2.5 font-mono text-amber-900">
@@ -1638,9 +1645,9 @@ export default function IdentificarSolo() {
                             </td>
                             <td className="py-1.5 px-2.5 text-[10px]">
                               {isDestaque ? (
-                                <span className="text-amber-900 font-bold">★ Típico de {soloDetalheModal.nome}</span>
+                                <p className="text-amber-900 font-bold">★ Típico de {soloDetalheModal.nome}</p>
                               ) : (
-                                <span className="text-stone-400">{item.descricao}</span>
+                                <p className="text-stone-400">{item.descricao}</p>
                               )}
                             </td>
                           </tr>
@@ -1652,7 +1659,7 @@ export default function IdentificarSolo() {
               </div>
 
               <div className="rounded-xl bg-rose-50 p-3 border border-rose-200">
-                <span className="font-bold text-rose-950 block">Limitações de Uso e Manejo:</span>
+                <p className="font-bold text-rose-950 block">Limitações de Uso e Manejo:</p>
                 <p className="text-rose-900 mt-1">{soloDetalheModal.limitacoes}</p>
               </div>
             </div>

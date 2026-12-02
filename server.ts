@@ -123,6 +123,132 @@ function normalizeRegistroMarinho(body: Record<string, unknown>, existingId?: nu
   };
 }
 
+interface EtiquetaArmazenagemServer {
+  id: string;
+  criadaEm: string;
+  atualizadaEm?: string;
+  produtoId: string;
+  codigoFL: string;
+  nomeProduto: string;
+  quantidadeCadastro: string;
+  valorVenda: string;
+  desembolso: string;
+  pesoMedida: string;
+  empresaFornecedora: string;
+  categoria: string;
+  tamanho: string;
+  etiquetaManual: string;
+  lote: string;
+  validadeEtiqueta: string;
+  codigoBarras: string;
+  emitenteDoc: string;
+  estoqueArmazenadoQtd: string;
+  estoqueValidade: string;
+  tipoNegociacao: string[];
+  produtoPerda: string;
+  quantidadePerda: string;
+  valorPerda: string;
+  produtoRefrigeracao: string;
+  temperaturaRefrigeracao: string;
+  produtoFabricado: string;
+  quantidadeProduzida: string;
+  notaFiscalProducao: string;
+  notaFiscalFL?: string;
+  atencaoRefrigeracao: boolean;
+  atencaoEstoque: boolean;
+  atencaoValidade: boolean;
+}
+
+const ARMAZENAGEM_ETIQUETAS_FILE = path.join(CACHE_DIR, "armazenagem-etiquetas.json");
+let armazenagemEtiquetasStore: EtiquetaArmazenagemServer[] = [];
+let armazenagemEtiquetasLoaded = false;
+
+function ensureArmazenagemEtiquetasLoaded(): void {
+  if (armazenagemEtiquetasLoaded) return;
+  armazenagemEtiquetasLoaded = true;
+  try {
+    if (fs.existsSync(ARMAZENAGEM_ETIQUETAS_FILE)) {
+      const raw = fs.readFileSync(ARMAZENAGEM_ETIQUETAS_FILE, "utf8");
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        armazenagemEtiquetasStore = parsed;
+      }
+    }
+  } catch {
+    // Segue com lista em memória caso o arquivo ainda não exista
+  }
+}
+
+function saveArmazenagemEtiquetasStore(): void {
+  try {
+    if (!fs.existsSync(CACHE_DIR)) {
+      fs.mkdirSync(CACHE_DIR, { recursive: true });
+    }
+    fs.writeFileSync(
+      ARMAZENAGEM_ETIQUETAS_FILE,
+      JSON.stringify(armazenagemEtiquetasStore),
+      "utf8"
+    );
+  } catch {
+    // Ignora erro de escrita em ambiente somente leitura
+  }
+}
+
+function normalizeEtiquetaArmazenagem(
+  body: Record<string, unknown>,
+  existingId?: string,
+  existingCriadaEm?: string,
+  isUpdate?: boolean
+): EtiquetaArmazenagemServer {
+  const rawId = existingId || String(body?.id || "").trim();
+  const id = rawId || `etq-arm-${Date.now()}`;
+  return {
+    id,
+    criadaEm:
+      existingCriadaEm ||
+      (typeof body?.criadaEm === "string" && body.criadaEm
+        ? body.criadaEm
+        : new Date().toLocaleString("pt-BR")),
+    atualizadaEm: isUpdate
+      ? new Date().toLocaleString("pt-BR")
+      : typeof body?.atualizadaEm === "string" && body.atualizadaEm
+      ? body.atualizadaEm
+      : undefined,
+    produtoId: String(body?.produtoId ?? ""),
+    codigoFL: String(body?.codigoFL ?? ""),
+    nomeProduto: String(body?.nomeProduto ?? ""),
+    quantidadeCadastro: String(body?.quantidadeCadastro ?? ""),
+    valorVenda: String(body?.valorVenda ?? ""),
+    desembolso: String(body?.desembolso ?? ""),
+    pesoMedida: String(body?.pesoMedida ?? ""),
+    empresaFornecedora: String(body?.empresaFornecedora ?? ""),
+    categoria: String(body?.categoria ?? ""),
+    tamanho: String(body?.tamanho ?? ""),
+    etiquetaManual: String(body?.etiquetaManual ?? ""),
+    lote: String(body?.lote ?? ""),
+    validadeEtiqueta: String(body?.validadeEtiqueta ?? ""),
+    codigoBarras: String(body?.codigoBarras ?? ""),
+    emitenteDoc: String(body?.emitenteDoc ?? ""),
+    estoqueArmazenadoQtd: String(body?.estoqueArmazenadoQtd ?? ""),
+    estoqueValidade: String(body?.estoqueValidade ?? ""),
+    tipoNegociacao: Array.isArray(body?.tipoNegociacao)
+      ? body.tipoNegociacao.map((t) => String(t))
+      : [],
+    produtoPerda: String(body?.produtoPerda ?? ""),
+    quantidadePerda: String(body?.quantidadePerda ?? ""),
+    valorPerda: String(body?.valorPerda ?? ""),
+    produtoRefrigeracao: String(body?.produtoRefrigeracao ?? ""),
+    temperaturaRefrigeracao: String(body?.temperaturaRefrigeracao ?? ""),
+    produtoFabricado: String(body?.produtoFabricado ?? ""),
+    quantidadeProduzida: String(body?.quantidadeProduzida ?? ""),
+    notaFiscalProducao: String(body?.notaFiscalProducao ?? ""),
+    notaFiscalFL: typeof body?.notaFiscalFL === "string" ? body.notaFiscalFL : undefined,
+    atencaoRefrigeracao: Boolean(body?.atencaoRefrigeracao),
+    atencaoEstoque: Boolean(body?.atencaoEstoque),
+    atencaoValidade: Boolean(body?.atencaoValidade),
+  };
+}
+
 const CANONICAL_FRUIT_SEARCH: Record<
   string,
   { binomial: string; wikiPt: string[]; wikiEn: string[] }
@@ -550,6 +676,57 @@ ${catalogSummary}`
     }
     marinhaHistoricoStore = marinhaHistoricoStore.filter((item) => item.id !== id);
     saveMarinhaStore();
+    return res.json({ success: true, id });
+  });
+
+  // CRUD das Etiquetas de Armazenagem Salvas (GET, POST, PUT, DELETE)
+  app.get("/api/armazenagem/etiquetas", (_req, res) => {
+    ensureArmazenagemEtiquetasLoaded();
+    return res.json({ etiquetas: armazenagemEtiquetasStore });
+  });
+
+  app.post("/api/armazenagem/etiquetas", (req, res) => {
+    ensureArmazenagemEtiquetasLoaded();
+    const etiqueta = normalizeEtiquetaArmazenagem((req.body || {}) as Record<string, unknown>);
+    armazenagemEtiquetasStore = [
+      etiqueta,
+      ...armazenagemEtiquetasStore.filter((item) => item.id !== etiqueta.id),
+    ];
+    saveArmazenagemEtiquetasStore();
+    return res.status(201).json({ etiqueta });
+  });
+
+  app.put("/api/armazenagem/etiquetas/:id", (req, res) => {
+    ensureArmazenagemEtiquetasLoaded();
+    const id = String(req.params.id || "").trim();
+    if (!id) {
+      return res.status(400).json({ error: "Identificador inválido" });
+    }
+    const idx = armazenagemEtiquetasStore.findIndex((item) => item.id === id);
+    const existing = idx >= 0 ? armazenagemEtiquetasStore[idx] : undefined;
+    const atualizada = normalizeEtiquetaArmazenagem(
+      (req.body || {}) as Record<string, unknown>,
+      id,
+      existing?.criadaEm,
+      true
+    );
+    if (idx >= 0) {
+      armazenagemEtiquetasStore[idx] = atualizada;
+    } else {
+      armazenagemEtiquetasStore = [atualizada, ...armazenagemEtiquetasStore];
+    }
+    saveArmazenagemEtiquetasStore();
+    return res.json({ etiqueta: atualizada });
+  });
+
+  app.delete("/api/armazenagem/etiquetas/:id", (req, res) => {
+    ensureArmazenagemEtiquetasLoaded();
+    const id = String(req.params.id || "").trim();
+    if (!id) {
+      return res.status(400).json({ error: "Identificador inválido" });
+    }
+    armazenagemEtiquetasStore = armazenagemEtiquetasStore.filter((item) => item.id !== id);
+    saveArmazenagemEtiquetasStore();
     return res.json({ success: true, id });
   });
 

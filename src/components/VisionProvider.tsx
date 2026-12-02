@@ -5,6 +5,10 @@ import React, {
   useState,
   ReactNode,
 } from "react";
+import { CURSO_DB, buscarTermoCurso } from "../cursoDatabase";
+
+const traduzirTermoCurso = (termo: string) => buscarTermoCurso(termo)?.significado || termo;
+const CURSO_VISION_REF = { nome: CURSO_DB.nome, termo: traduzirTermoCurso("context") };
 
 export type VisionMode =
   | "idle"

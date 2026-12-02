@@ -12,7 +12,7 @@ import {
   CreditCard, QrCode, Coins, Copy, Trash2, RotateCcw, Archive,
   Tag, Camera, Barcode, Upload, Image, Receipt, Printer, Download,
   Check, Edit2, Eye, AlertTriangle, RefreshCw, Cpu, Tv,
-  Compass, Fish, Layers3
+  Compass, Fish, Layers3, Lock
 } from 'lucide-react';
 import { collection, getDocs, limit, query, where, doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -20,6 +20,12 @@ import { cn } from '../lib/utils';
 import { handleFirestoreError, OperationType } from '../lib/errorHandler';
 import type { AppConfig, UserProfile } from '../types';
 import VisionAIModal from './VisionAIModal';
+import ArmazenagemLeitoresIA from './ArmazenagemLeitoresIA';
+import ArmazenagemProdutoEtiqueta, {
+  ProdutoArmazenagemBase,
+  ProdutoArmazenagemMetadata
+} from './ArmazenagemProdutoEtiqueta';
+import ArmazenagemEtiquetaFinal, { EtiquetaArmazenagemSalva } from './ArmazenagemEtiquetaFinal';
 import { CargaScreen } from './CargaScreen';
 import { SpeciesIdentifierScreen } from './SpeciesIdentifierScreen';
 import { CURSO_DB, buscarTermoCurso, pesquisarCurso } from '../cursoDatabase';
@@ -138,6 +144,8 @@ const CalculatorScreen = ({
   const [weightPerUnit, setWeightPerUnit] = useState<number>(initialData?.weightPerUnit || 1);
   const [productName, setProductName] = useState('');
   const [showCalcProductDropdown, setShowCalcProductDropdown] = useState<boolean>(false);
+  const [isFilteringCalcProducts, setIsFilteringCalcProducts] = useState<boolean>(false);
+  const [calcFeedback, setCalcFeedback] = useState<{ type: 'success' | 'error'; text: string; product?: any } | null>(null);
   const [shopType, setShopType] = useState<string>(() => localStorage.getItem('feiralivre_shop_type') || 'feira');
   const [amountReceived, setAmountReceived] = useState<number>(0);
   const [items, setItems] = useState<Array<{
@@ -690,21 +698,7 @@ const CalculatorScreen = ({
   };
 
   // Estados para Gestão de Produtos em Estoque
-  const [products, setProducts] = useState<Array<{
-    id: string;
-    name: string;
-    quantity: number;
-    unit: 'kg' | 'gram' | 'box' | 'bag' | 'unit';
-    weightPerUnit: number;
-    costPrice: number;
-    salePrice?: number;
-    createdAt?: string;
-    segmento?: string;
-    salesMerchandiseQty?: number;
-    empresaFornecedora?: string;
-    comercialUnit?: string;
-    comercialText?: string;
-  }>>([]);
+  const [products, setProducts] = useState<ProdutoArmazenagemBase[]>([]);
   const [productFormId, setProductFormId] = useState<string | null>(null);
   const [productFormName, setProductFormName] = useState<string>('');
   const [productFormQuantity, setProductFormQuantity] = useState<number>(0);
@@ -715,24 +709,7 @@ const CalculatorScreen = ({
   const [productFormSalesMerchandiseQty, setProductFormSalesMerchandiseQty] = useState<number>(0);
 
   // === ESTADOS PARA GESTÃO DE ARMAZENAGEM E LEITOR INTELIGENTE ===
-  const [productsSmartMetadata, setProductsSmartMetadata] = useState<Record<string, {
-    id?: string;
-    productName?: string;
-    marca?: string;
-    categoria?: string;
-    fotoPrincipal?: string;
-    fotosExtras?: string[];
-    codigoGS1?: string;
-    codigoInterno?: string;
-    peso?: number;
-    validade?: string;
-    lote?: string;
-    fornecedor?: string;
-    origem?: string;
-    situacao?: 'Aprovado' | 'Em Análise' | 'Quarentena' | 'Descartado';
-    observacoes?: string;
-    createdAt?: string;
-  }>>({});
+  const [productsSmartMetadata, setProductsSmartMetadata] = useState<Record<string, ProdutoArmazenagemMetadata>>({});
 
   const [selectedTraceProductId, setSelectedTraceProductId] = useState<string>('');
   
@@ -764,6 +741,338 @@ const CalculatorScreen = ({
   const [traceFormOrigem, setTraceFormOrigem] = useState<string>('');
   const [traceFormSituacao, setTraceFormSituacao] = useState<'Aprovado' | 'Em Análise' | 'Quarentena' | 'Descartado'>('Aprovado');
   const [traceFormObservacoes, setTraceFormObservacoes] = useState<string>('');
+
+  // TRAVA DE PRODUTO ÚNICO DA ARMAZENAGEM (1 produto por ciclo / etiqueta / manufatura)
+  const [produtoAtivoArmazenagemId, setProdutoAtivoArmazenagemId] = useState('');
+
+  // CONTROLE DE ESTOQUE ARMAZENADO
+  const [tipoVendaArmazenagem, setTipoVendaArmazenagem] = useState<string[]>([]);
+  const [dataValidadeArmazenagem, setDataValidadeArmazenagem] = useState('');
+  const [quantidadeArmazenagem, setQuantidadeArmazenagem] = useState('');
+
+  // CONTROLE DE PERDA DE ESTOQUE
+  const [produtoPerda, setProdutoPerda] = useState('');
+  const [quantidadePerda, setQuantidadePerda] = useState('');
+  const [valorPerda, setValorPerda] = useState('');
+
+  // CONTROLE DE REFRIGERAÇÃO
+  const [produtoRefrigeracao, setProdutoRefrigeracao] = useState('');
+  const [temperaturaRefrigeracao, setTemperaturaRefrigeracao] = useState('');
+
+  // CONTROLE DE MANUFATURAMENTO
+  const [produtoFabricado, setProdutoFabricado] = useState('');
+  const [quantidadeProduzida, setQuantidadeProduzida] = useState('');
+  const [notaFiscalProducao, setNotaFiscalProducao] = useState('');
+  const [atencaoRefrigeracao, setAtencaoRefrigeracao] = useState(false);
+  const [atencaoEstoque, setAtencaoEstoque] = useState(false);
+  const [atencaoValidade, setAtencaoValidade] = useState(false);
+  const [editandoEtiquetaId, setEditandoEtiquetaId] = useState<string>('');
+
+  const normalizarDataParaInput = (rawDate?: string): string => {
+    if (!rawDate) return '';
+    const trimmed = rawDate.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const matchBr = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (matchBr) {
+      return `${matchBr[3]}-${matchBr[2]}-${matchBr[1]}`;
+    }
+    return '';
+  };
+
+  const extractCategoryNumber = (seg?: string | null): string => {
+    if (!seg || !seg.trim()) return '00';
+    const trimmed = seg.trim();
+    const match = trimmed.match(/^(\d{1,2})/);
+    if (match) return match[1].padStart(2, '0');
+    const cleanCat = trimmed.toLowerCase();
+    const foundIndex = SEGM_OPTIONS.findIndex(opt => {
+      const nameOnly = opt.replace(/^\d{2}\.\s*/, "").trim().toLowerCase();
+      return opt.toLowerCase() === cleanCat || nameOnly === cleanCat || cleanCat.includes(nameOnly) || nameOnly.includes(cleanCat);
+    });
+    if (foundIndex !== -1) return String(foundIndex + 1).padStart(2, '0');
+    return '00';
+  };
+
+  const extractDateYYMM = (dateStr?: any): string => {
+    if (!dateStr) {
+      const now = new Date();
+      const yy = String(now.getFullYear()).slice(-2);
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      return `${yy}${mm}`;
+    }
+    if (typeof dateStr === 'string') {
+      const ptMatch = dateStr.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+      if (ptMatch) {
+        const year = ptMatch[3].length === 2 ? ptMatch[3] : ptMatch[3].slice(-2);
+        const month = ptMatch[2].padStart(2, '0');
+        return `${year}${month}`;
+      }
+      const isoMatch = dateStr.match(/(\d{4})-(\d{2})/);
+      if (isoMatch) {
+        return `${isoMatch[1].slice(-2)}${isoMatch[2]}`;
+      }
+    }
+    const d = new Date(dateStr);
+    if (!isNaN(d.getTime())) {
+      const yy = String(d.getFullYear()).slice(-2);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      return `${yy}${mm}`;
+    }
+    const now = new Date();
+    return `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
+  };
+
+  const obterCodigoAcessoApp = (sale: any, orderNumOverride?: number) => {
+    if (!sale) return 'FL-[00]-2609-00000';
+    
+    // Extract unique sorted category numbers
+    const catSet = new Set<string>();
+    if (Array.isArray(sale.items) && sale.items.length > 0) {
+      sale.items.forEach((item: any) => {
+        const dbProduct = products.find(p => p && p.name && item && item.name && p.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+        const seg = item.segmento || dbProduct?.segmento || item.categoria || dbProduct?.categoria;
+        const code = extractCategoryNumber(seg);
+        catSet.add(code);
+      });
+    }
+    
+    let catPart = '00';
+    if (catSet.size > 0) {
+      const sortedCats = Array.from(catSet).sort((a, b) => Number(a) - Number(b));
+      catPart = sortedCats.join('.');
+    }
+    
+    const yymm = extractDateYYMM(sale.date || sale.createdAt);
+    const numVal = orderNumOverride !== undefined ? orderNumOverride : (sale.orderNumber || 1);
+    const num = String(numVal).padStart(5, '0');
+    
+    return `FL-[${catPart}]-${yymm}-${num}`;
+  };
+
+  const obterCodigoFLProduto = (prod: any, saleOrDate?: any, orderNumber?: number) => {
+    if (!prod) return 'FL-[00]-2609-00001';
+    const catCode = extractCategoryNumber(prod.segmento || prod.categoria);
+    const yymm = extractDateYYMM(saleOrDate?.date || saleOrDate || new Date());
+    const num = orderNumber || saleOrDate?.orderNumber;
+    const numPart = num 
+      ? String(num).padStart(5, '0') 
+      : (prod.id ? String(prod.id).replace(/\D/g, '').slice(-5).padStart(5, '0') : '00001');
+    return `FL-[${catCode}]-${yymm}-${numPart}`;
+  };
+
+  const produtoAtivoArmazenagem = products.find((p) => p.id === produtoAtivoArmazenagemId) || null;
+  const semProdutoAtivoArmazenagem = !produtoAtivoArmazenagem;
+
+  const notasFiscaisFLDisponiveis = salesHistory.filter(Boolean).map((sale, idx) => {
+    const orderNum = salesHistory.length - idx;
+    const codigoFL = obterCodigoAcessoApp(sale, orderNum);
+    return {
+      id: sale.id,
+      orderNum,
+      codigoFL,
+      customerName: sale.customerName || 'Consumidor',
+      date: sale.date || '',
+      itemNames: Array.isArray(sale.items)
+        ? sale.items.map((i: any) => String(i?.name || '').trim().toLowerCase())
+        : []
+    };
+  });
+
+  const obterNotaFiscalFLParaProduto = (prod: ProdutoArmazenagemBase): string => {
+    const prodNameNorm = (prod.name || '').trim().toLowerCase();
+    const nfPorProduto = notasFiscaisFLDisponiveis.find((nf) =>
+      nf.itemNames.includes(prodNameNorm)
+    );
+    if (nfPorProduto) return nfPorProduto.codigoFL;
+    const nfSelecionada = notasFiscaisFLDisponiveis.find((nf) => nf.id === nfSelectedOrderId);
+    if (nfSelecionada) return nfSelecionada.codigoFL;
+    return obterCodigoFLProduto(prod);
+  };
+
+  // Código do curso (localStorage + getItem + JSON.parse + find): conecta dados da Armazenagem na Etiqueta
+  const obterDadosArmazenagemParaEtiqueta = (prod: any) => {
+    if (!prod) {
+      return { refrigeracao: '', tipoNegociacao: '', quantidadeProduzida: '' };
+    }
+
+    const prodIdStr = String(prod.id || '');
+    const prodNomeNorm = String(prod.name || '').trim().toLowerCase();
+    const meta = prodIdStr ? productsSmartMetadata[prodIdStr] || {} : {};
+
+    let etiquetaArmazenagemSalva: any = null;
+    try {
+      const bruto = localStorage.getItem('armazenagem_etiquetas_geradas_v1');
+      if (bruto) {
+        const lista = JSON.parse(bruto);
+        if (Array.isArray(lista)) {
+          etiquetaArmazenagemSalva =
+            lista.find(
+              (item: any) =>
+                (prodIdStr && String(item?.produtoId || '') === prodIdStr) ||
+                (prodNomeNorm &&
+                  String(item?.nomeProduto || '').trim().toLowerCase() === prodNomeNorm)
+            ) || null;
+        }
+      }
+    } catch {
+      etiquetaArmazenagemSalva = null;
+    }
+
+    const ehAtivoArmazenagem = Boolean(
+      produtoAtivoArmazenagemId && String(produtoAtivoArmazenagemId) === prodIdStr
+    );
+
+    const tempAtiva = ehAtivoArmazenagem ? temperaturaRefrigeracao.trim() : '';
+    const tempSalva = String(etiquetaArmazenagemSalva?.temperaturaRefrigeracao || '').trim();
+    const tempMeta = String(
+      prod.temperaturaArmazenamento || meta?.temperaturaArmazenamento || ''
+    ).trim();
+
+    let refrigeracao = '';
+    if (tempAtiva) {
+      refrigeracao = tempAtiva.includes('°') ? tempAtiva : `${tempAtiva} °C`;
+    } else if (tempSalva) {
+      refrigeracao = tempSalva.includes('°') ? tempSalva : `${tempSalva} °C`;
+    } else if (tempMeta) {
+      refrigeracao = tempMeta.includes('°') ? tempMeta : `${tempMeta} °C`;
+    }
+
+    const negociacaoAtiva =
+      ehAtivoArmazenagem && tipoVendaArmazenagem.length > 0
+        ? tipoVendaArmazenagem.join(' / ')
+        : '';
+    const negociacaoSalva =
+      Array.isArray(etiquetaArmazenagemSalva?.tipoNegociacao) &&
+      etiquetaArmazenagemSalva.tipoNegociacao.length > 0
+        ? etiquetaArmazenagemSalva.tipoNegociacao.join(' / ')
+        : '';
+    const tipoNegociacao = negociacaoAtiva || negociacaoSalva;
+
+    const prodQtdAtivaRaw = ehAtivoArmazenagem ? quantidadeProduzida.trim() : '';
+    const prodQtdAtiva =
+      prodQtdAtivaRaw && !['0', '0,00', '0.00'].includes(prodQtdAtivaRaw)
+        ? `${prodQtdAtivaRaw} ${formatUnitLabel(
+            Number(prodQtdAtivaRaw) || 1,
+            prod.unit || 'unit'
+          )}`
+        : '';
+    const prodQtdSalvaRaw = String(etiquetaArmazenagemSalva?.quantidadeProduzida || '').trim();
+    const prodQtdSalva =
+      prodQtdSalvaRaw &&
+      !['0', '0,00', '0.00', 'não informado', 'não cadastrado'].includes(
+        prodQtdSalvaRaw.toLowerCase()
+      )
+        ? prodQtdSalvaRaw
+        : '';
+
+    return {
+      refrigeracao,
+      tipoNegociacao,
+      quantidadeProduzida: prodQtdAtiva || prodQtdSalva
+    };
+  };
+
+  const selecionarProdutoUnicoArmazenagem = (pId: string) => {
+    // Regra do código do curso (useState + find): se já há 1 produto travado, só libera outro ao concluir/limpar
+    if (produtoAtivoArmazenagemId && pId && pId !== produtoAtivoArmazenagemId) {
+      return;
+    }
+    if (!pId) {
+      return;
+    }
+    const prod = products.find((p) => p.id === pId);
+    if (!prod) return;
+
+    setProdutoAtivoArmazenagemId(pId);
+    setSelectedTraceProductId(pId);
+
+    const meta = productsSmartMetadata[pId];
+
+    // Estoque armazenado
+    setQuantidadeArmazenagem(
+      prod.quantity !== undefined && prod.quantity !== null ? String(prod.quantity) : ''
+    );
+    const valNorm = normalizarDataParaInput(
+      prod.validadeData || meta?.validadeData || meta?.validade
+    );
+    setDataValidadeArmazenagem(valNorm || '');
+
+    // Perda de estoque (só entra na etiqueta se o usuário preencher)
+    setProdutoPerda(prod.name);
+    setQuantidadePerda('');
+    setValorPerda('');
+
+    // Refrigeração
+    setProdutoRefrigeracao(prod.name);
+    if (meta?.temperaturaArmazenamento) {
+      const numTemp = meta.temperaturaArmazenamento.replace(/[^\d.,-]/g, '').replace(',', '.');
+      setTemperaturaRefrigeracao(numTemp || '');
+    } else {
+      setTemperaturaRefrigeracao('');
+    }
+
+    // Manufaturamento (já preenche a Nota Fiscal FL vinculada ao produto/venda)
+    setProdutoFabricado(prod.name);
+    setQuantidadeProduzida(
+      prod.quantity !== undefined && prod.quantity !== null ? String(prod.quantity) : ''
+    );
+    setNotaFiscalProducao(obterNotaFiscalFLParaProduto(prod));
+    setAtencaoValidade(Boolean(prod.validadeData || meta?.validadeData || meta?.validade));
+  };
+
+  const limparCicloProdutoArmazenagem = () => {
+    setEditandoEtiquetaId('');
+    setProdutoAtivoArmazenagemId('');
+    setQuantidadeArmazenagem('');
+    setDataValidadeArmazenagem('');
+    setTipoVendaArmazenagem([]);
+    setProdutoPerda('');
+    setQuantidadePerda('');
+    setValorPerda('');
+    setProdutoRefrigeracao('');
+    setTemperaturaRefrigeracao('');
+    setProdutoFabricado('');
+    setQuantidadeProduzida('');
+    setNotaFiscalProducao('');
+    setAtencaoRefrigeracao(false);
+    setAtencaoEstoque(false);
+    setAtencaoValidade(false);
+  };
+
+  const carregarEtiquetaParaEdicao = (etq: EtiquetaArmazenagemSalva) => {
+    const extrairNumero = (txt?: string) => {
+      const m = String(txt || '').match(/-?\d+(?:[.,]\d+)?/);
+      return m ? m[0].replace(',', '.') : '';
+    };
+
+    const prodMatch =
+      products.find((p) => p.id === etq.produtoId) ||
+      products.find(
+        (p) =>
+          p.name.trim().toLowerCase() === (etq.nomeProduto || '').trim().toLowerCase()
+      );
+    const idFinal = prodMatch ? prodMatch.id : etq.produtoId;
+
+    setEditandoEtiquetaId(etq.id);
+    setProdutoAtivoArmazenagemId(idFinal);
+    setSelectedTraceProductId(idFinal);
+    setQuantidadeArmazenagem(extrairNumero(etq.estoqueArmazenadoQtd));
+    setDataValidadeArmazenagem(normalizarDataParaInput(etq.estoqueValidade));
+    setTipoVendaArmazenagem(
+      Array.isArray(etq.tipoNegociacao) ? [...etq.tipoNegociacao] : []
+    );
+    setProdutoPerda(etq.produtoPerda || etq.nomeProduto || '');
+    setQuantidadePerda(extrairNumero(etq.quantidadePerda));
+    setValorPerda(extrairNumero(etq.valorPerda));
+    setProdutoRefrigeracao(etq.produtoRefrigeracao || etq.nomeProduto || '');
+    setTemperaturaRefrigeracao(extrairNumero(etq.temperaturaRefrigeracao));
+    setProdutoFabricado(etq.produtoFabricado || etq.nomeProduto || '');
+    setQuantidadeProduzida(extrairNumero(etq.quantidadeProduzida));
+    setNotaFiscalProducao(etq.notaFiscalProducao || etq.notaFiscalFL || '');
+    setAtencaoRefrigeracao(Boolean(etq.atencaoRefrigeracao));
+    setAtencaoEstoque(Boolean(etq.atencaoEstoque));
+    setAtencaoValidade(Boolean(etq.atencaoValidade));
+  };
 
   // === FUNÇÕES AUXILIARES DA CENTRAL DE RASTREABILIDADE ===
   const selectProductForTraceability = (pId: string) => {
@@ -901,11 +1210,11 @@ const CalculatorScreen = ({
   ];
 
   const UNITS = [
-    { id: 'unit', label: 'UNIDADE (un)', icon: Package },
-    { id: 'kg',   label: 'QUILO (kg)',   icon: Scale },
-    { id: 'gram', label: 'GRAMA (gr)',   icon: Weight },
-    { id: 'box',  label: 'CAIXA (cx)',   icon: Layers },
-    { id: 'bag',  label: 'SACO (sc)',    icon: ShoppingBag },
+    { id: 'unit', label: 'UNIDADE', icon: Package },
+    { id: 'kg',   label: 'QUILO',   icon: Scale },
+    { id: 'gram', label: 'GRAMA',   icon: Weight },
+    { id: 'box',  label: 'CAIXA',   icon: Layers },
+    { id: 'bag',  label: 'SACO',    icon: ShoppingBag },
   ];
 
   // Detecta automaticamente o tipo de comércio do vendedor logado
@@ -961,30 +1270,22 @@ const CalculatorScreen = ({
   const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
   const total = itemsTotal;
 
+  const obterLabelQuantidade = (q: number, uppercase = false) => {
+    const label = Number(q) > 1 ? 'Quantidades' : 'Quantidade';
+    return uppercase ? label.toUpperCase() : label;
+  };
+
+  const obterLabelMercadoriaVenda = (q: number, uppercase = false) => {
+    const label = Number(q) > 1 ? 'Mercadorias de vendas' : 'Mercadoria de venda';
+    return uppercase ? label.toUpperCase() : label;
+  };
+
   const getUnitAbbreviation = (u: string) => {
-    switch (u) {
-      case 'kg': return 'kg';
-      case 'gram': return 'g';
-      case 'unit': return 'un';
-      case 'box': return 'CX';
-      case 'bag': return 'SC';
-      default: return 'un';
-    }
+    return formatUnitLabel(1, u);
   };
 
   const formatarMercadoria = (q: number, unitId: string) => {
-    const unidades: Record<string, [string, string]> = {
-      unit: ["unidade", "unidades"],
-      kg: ["quilo", "quilos"],
-      gram: ["grama", "gramas"],
-      box: ["caixa", "caixas"],
-      bag: ["saco", "sacos"],
-    };
-
-    const [singular, plural] = unidades[unitId] || [unitId, unitId + "s"];
-    const isSingular = q >= 0 && q <= 1.001;
-
-    return `${q} ${isSingular ? singular : plural}`;
+    return `${q} ${formatUnitLabel(q, unitId)}`;
   };
 
   const calcularPesoMedidaTotal = (itemsList: any[]) => {
@@ -1002,34 +1303,15 @@ const CalculatorScreen = ({
       return formatarMercadoria(val, unit);
     });
 
-    return formattedParts.length > 0 ? formattedParts.join(' + ') : 'Nenhum peso/medida';
+    return formattedParts.length > 0 ? formattedParts.join(' + ') : 'Nenhuma mercadoria de venda';
   };
 
   const formatarQuantidadeComUnidade = (q: number, unitId: string) => {
-    const unidades: Record<string, [string, string]> = {
-      unit: ["unidade", "unidades"],
-      kg: ["quilo", "quilos"],
-      gram: ["grama", "gramas"],
-      box: ["caixa", "caixas"],
-      bag: ["saco", "sacos"],
-    };
-
-    const [singular, plural] = unidades[unitId] || [unitId, unitId + "s"];
-    const isSingular = q >= 0 && q <= 1.001;
-    return `${q} ${isSingular ? singular : plural}`;
+    return `${q} ${formatUnitLabel(q, unitId)}`;
   };
 
   const obterLabelMedida = (q: number, unitId: string) => {
-    const unidades: Record<string, [string, string]> = {
-      unit: ["Unidade", "Unidades"],
-      kg: ["quilo", "quilos"],
-      gram: ["grama", "gramas"],
-      box: ["caixa", "caixas"],
-      bag: ["saco", "sacos"],
-    };
-    const [singular, plural] = unidades[unitId] || [unitId, unitId + "s"];
-    const isSingular = q >= 0 && q <= 1.001;
-    return isSingular ? singular : plural;
+    return formatUnitLabel(q, unitId);
   };
 
   const obterLabelPagamento = (method: string) => {
@@ -1042,87 +1324,6 @@ const CalculatorScreen = ({
       cartao_debito_virtual: 'Cartão de Débito Virtual',
     };
     return methods[method] || method || 'Dinheiro';
-  };
-
-  const extractCategoryNumber = (seg?: string | null): string => {
-    if (!seg || !seg.trim()) return '00';
-    const trimmed = seg.trim();
-    const match = trimmed.match(/^(\d{1,2})/);
-    if (match) return match[1].padStart(2, '0');
-    const cleanCat = trimmed.toLowerCase();
-    const foundIndex = SEGM_OPTIONS.findIndex(opt => {
-      const nameOnly = opt.replace(/^\d{2}\.\s*/, "").trim().toLowerCase();
-      return opt.toLowerCase() === cleanCat || nameOnly === cleanCat || cleanCat.includes(nameOnly) || nameOnly.includes(cleanCat);
-    });
-    if (foundIndex !== -1) return String(foundIndex + 1).padStart(2, '0');
-    return '00';
-  };
-
-  const extractDateYYMM = (dateStr?: any): string => {
-    if (!dateStr) {
-      const now = new Date();
-      const yy = String(now.getFullYear()).slice(-2);
-      const mm = String(now.getMonth() + 1).padStart(2, '0');
-      return `${yy}${mm}`;
-    }
-    if (typeof dateStr === 'string') {
-      const ptMatch = dateStr.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-      if (ptMatch) {
-        const year = ptMatch[3].length === 2 ? ptMatch[3] : ptMatch[3].slice(-2);
-        const month = ptMatch[2].padStart(2, '0');
-        return `${year}${month}`;
-      }
-      const isoMatch = dateStr.match(/(\d{4})-(\d{2})/);
-      if (isoMatch) {
-        return `${isoMatch[1].slice(-2)}${isoMatch[2]}`;
-      }
-    }
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      const yy = String(d.getFullYear()).slice(-2);
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      return `${yy}${mm}`;
-    }
-    const now = new Date();
-    return `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
-  };
-
-  const obterCodigoAcessoApp = (sale: any, orderNumOverride?: number) => {
-    if (!sale) return 'FL-[00]-2609-00000';
-    
-    // Extract unique sorted category numbers
-    const catSet = new Set<string>();
-    if (Array.isArray(sale.items) && sale.items.length > 0) {
-      sale.items.forEach((item: any) => {
-        const dbProduct = products.find(p => p && p.name && item && item.name && p.name.trim().toLowerCase() === item.name.trim().toLowerCase());
-        const seg = item.segmento || dbProduct?.segmento || item.categoria || dbProduct?.categoria;
-        const code = extractCategoryNumber(seg);
-        catSet.add(code);
-      });
-    }
-    
-    let catPart = '00';
-    if (catSet.size > 0) {
-      const sortedCats = Array.from(catSet).sort((a, b) => Number(a) - Number(b));
-      catPart = sortedCats.join('.');
-    }
-    
-    const yymm = extractDateYYMM(sale.date || sale.createdAt);
-    const numVal = orderNumOverride !== undefined ? orderNumOverride : (sale.orderNumber || 1);
-    const num = String(numVal).padStart(5, '0');
-    
-    return `FL-[${catPart}]-${yymm}-${num}`;
-  };
-
-  const obterCodigoFLProduto = (prod: any, saleOrDate?: any, orderNumber?: number) => {
-    if (!prod) return 'FL-[00]-2609-00001';
-    const catCode = extractCategoryNumber(prod.segmento || prod.categoria);
-    const yymm = extractDateYYMM(saleOrDate?.date || saleOrDate || new Date());
-    const num = orderNumber || saleOrDate?.orderNumber;
-    const numPart = num 
-      ? String(num).padStart(5, '0') 
-      : (prod.id ? String(prod.id).replace(/\D/g, '').slice(-5).padStart(5, '0') : '00001');
-    return `FL-[${catCode}]-${yymm}-${numPart}`;
   };
 
   const obterQuantidadeTotalComercializada = (item: any) => {
@@ -2052,79 +2253,172 @@ const CalculatorScreen = ({
     }
   };
 
+  const obterStatusEstoqueProduto = (p: any) => {
+    if (!p) {
+      return {
+        remainingQty: 0,
+        remainingStockItem: 0,
+        soldQtyUnit: 0,
+        soldSalesMerchandise: 0,
+        remainingSalesMerchandise: 0,
+        isZeroStock: false,
+      };
+    }
+    const q0 = Number(p.quantity || 0);
+    const m = Number(p.salesMerchandiseQty || 0);
+    const pNameNorm = (p.name || '').trim().toLowerCase();
+
+    let totalSold = 0;
+    let remainingSalesMerchandise = 0;
+
+    if (m <= 0) {
+      const totalSoldInHistory = salesHistory.reduce((acc, sale) => {
+        if (!sale?.items) return acc;
+        const soldInSale = sale.items
+          .filter((item: any) => (item?.name || '').trim().toLowerCase() === pNameNorm)
+          .reduce((sum: number, item: any) => sum + Number(item?.quantity || 0), 0);
+        return acc + soldInSale;
+      }, 0);
+
+      const totalInCurrentCart = items.reduce((acc, item) => {
+        if (editingItemId && item.id === editingItemId) return acc;
+        if ((item.name || '').trim().toLowerCase() === pNameNorm) {
+          return acc + Number(item.quantity || 0);
+        }
+        return acc;
+      }, 0);
+
+      totalSold = totalSoldInHistory + totalInCurrentCart;
+      remainingSalesMerchandise = Math.max(0, q0 - totalSold);
+    } else {
+      const totalSoldInHistory = salesHistory.reduce((acc, sale) => {
+        if (!sale?.items) return acc;
+        return acc + obterTotalMercadoriaVendida(p, sale.items);
+      }, 0);
+
+      const totalInCurrentCart = obterTotalMercadoriaVendida(
+        p,
+        items.filter((item) => !(editingItemId && item.id === editingItemId))
+      );
+
+      totalSold = totalSoldInHistory + totalInCurrentCart;
+      remainingSalesMerchandise = Math.max(0, (q0 * m) - totalSold);
+    }
+
+    const { remainingQty, remainingStockItem, soldQtyUnit, soldSalesMerchandise } = calcularEstoque(q0, m, totalSold);
+    const isZeroStock = m <= 0 ? remainingQty <= 0 : (remainingQty <= 0 && remainingStockItem <= 0);
+
+    return {
+      remainingQty,
+      remainingStockItem,
+      soldQtyUnit,
+      soldSalesMerchandise,
+      remainingSalesMerchandise,
+      isZeroStock,
+    };
+  };
+
+  const irParaReposicaoNaQuantidade = (p: any) => {
+    if (!p) return;
+    setShowCalcProductDropdown(false);
+    setStockEditProductId(p.id);
+    setStockEditName(p.name || '');
+    setStockEditQuantity(Number(p.quantity || 0));
+    setStockEditUnit((p.unit as any) || 'unit');
+    setStockEditCategory(p.segmento || '');
+    setStockFormSegmentoSearch(p.segmento || '');
+    setStockEditSalesMerchandiseQty(Number(p.salesMerchandiseQty || 0));
+    setStockEditWeightPerUnit(Number(p.weightPerUnit || 0));
+    setStockEditComercialUnit(p.comercialUnit || '');
+    setStockEditComercialText(p.comercialText || '');
+    setQuantityFilterCategory('');
+    setQuantitySearch(p.name || '');
+    setActiveTab('quantity');
+    setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 50);
+  };
+
+  const selecionarProdutoSalvoNaCalculadora = (p: any) => {
+    if (!p) return;
+    setProductName(p.name || '');
+    setUnit((p.unit as any) || 'unit');
+    const selectedMeasure =
+      p.salesMerchandiseQty !== undefined && p.salesMerchandiseQty !== null && Number(p.salesMerchandiseQty) > 0
+        ? Number(p.salesMerchandiseQty)
+        : (p.weightPerUnit !== undefined && p.weightPerUnit !== null && Number(p.weightPerUnit) > 0
+            ? Number(p.weightPerUnit)
+            : 1);
+    setWeightPerUnit(selectedMeasure);
+    const priceToUse = (p.salePrice !== undefined && Number(p.salePrice) > 0)
+      ? Number(p.salePrice)
+      : (Number(p.costPrice) || 0);
+    setPrice(priceToUse);
+    setQuantity(1);
+    if (p.segmento) {
+      setSegmento(p.segmento);
+      setSegmentoSearch(p.segmento);
+    } else {
+      setSegmento('');
+      setSegmentoSearch('');
+    }
+    setTamanho(p.tamanho || '');
+    setComercialUnit(p.comercialUnit || '');
+    setComercialText(p.comercialText || '');
+    setIsFilteringCalcProducts(false);
+    setShowCalcProductDropdown(false);
+    setCalcFeedback(null);
+    setTimeout(() => {
+      if (priceToUse > 0) {
+        document.getElementById('quantity-input')?.focus();
+      } else {
+        document.getElementById('price-input')?.focus();
+      }
+    }, 60);
+  };
+
   const currentItemTotal = calculateTotal();
 
   const addItem = () => {
     console.log("[STEP 1] quantity:", quantity);
-    if (currentItemTotal <= 0) return;
+    setCalcFeedback(null);
+    if (currentItemTotal <= 0) {
+      setCalcFeedback({
+        type: 'error',
+        text: 'Informe o Valor do Produto e a Quantidade maiores que zero antes de adicionar ao cálculo.'
+      });
+      return;
+    }
 
     // Verificar se o produto é cadastrado e validar se há estoque
     const registeredProduct = products.find(
-      (p) => p.name.trim().toLowerCase() === (productName || '').trim().toLowerCase()
+      (p) => (p.name || '').trim().toLowerCase() === (productName || '').trim().toLowerCase()
     );
 
     if (registeredProduct) {
-      const q0 = registeredProduct.quantity || 0;
-      const m = registeredProduct.salesMerchandiseQty || 0;
+      const m = Number(registeredProduct.salesMerchandiseQty || 0);
+      const { remainingSalesMerchandise, isZeroStock } = obterStatusEstoqueProduto(registeredProduct);
+      const requiredAmount = m <= 0
+        ? Number(quantity || 0)
+        : Number(quantity || 0) * obterPesoUnidadeConvertido(Number(weightPerUnit || 1), unit, registeredProduct.unit);
 
-      let remainingSalesMerchandise = 0;
-      let requiredAmount = Number(quantity || 0);
-
-      if (m <= 0) {
-        const totalSoldInHistory = salesHistory.reduce((acc, sale) => {
-          if (!sale?.items) return acc;
-
-          const soldInSale = sale.items
-            .filter((item: any) => (item.name || '').trim().toLowerCase() === registeredProduct.name.trim().toLowerCase())
-            .reduce(
-              (sum: number, item: any) =>
-                sum + Number(item.quantity || 0),
-              0
-            );
-
-          return acc + soldInSale;
-        }, 0);
-
-        const totalInCurrentCart = items.reduce((acc, item) => {
-          if (editingItemId && item.id === editingItemId) return acc;
-          if (item.name.trim().toLowerCase() === registeredProduct.name.trim().toLowerCase()) {
-            return acc + (item.quantity || 0);
-          }
-          return acc;
-        }, 0);
-
-        const totalConsumed = totalSoldInHistory + totalInCurrentCart;
-        remainingSalesMerchandise = Math.max(0, q0 - totalConsumed);
-      } else {
-        const totalSoldInHistory = salesHistory.reduce((acc, sale) => {
-          if (!sale?.items) return acc;
-          return acc + obterTotalMercadoriaVendida(registeredProduct, sale.items);
-        }, 0);
-
-        const totalInCurrentCart = obterTotalMercadoriaVendida(
-          registeredProduct,
-          items.filter(item => !(editingItemId && item.id === editingItemId))
-        );
-
-        const totalConsumed = totalSoldInHistory + totalInCurrentCart;
-        // O estoque total de mercadorias é a quantidade de pacotes (q0) vezes as mercadorias por pacote (m)
-        remainingSalesMerchandise = Math.max(0, (q0 * m) - totalConsumed);
-        requiredAmount = Number(quantity || 0) * obterPesoUnidadeConvertido(Number(weightPerUnit || 1), unit, registeredProduct.unit);
-      }
-
-      if (remainingSalesMerchandise <= 0) {
-        alert(
-          `VENDA NÃO AUTORIZADA!\n\nO produto "${registeredProduct.name}" está sem estoque de "Mercadoria de Venda" (Estoque atual: 0).\nPor favor, adicione estoque nas Opções Disponíveis na tela "QUANTIDADE" antes de prosseguir.`
-        );
+      if (isZeroStock || remainingSalesMerchandise <= 0) {
+        setCalcFeedback({
+          type: 'error',
+          text: `Estoque zerado: o produto "${registeredProduct.name}" está sem saldo disponível (0) para venda.`,
+          product: registeredProduct
+        });
         return;
       }
 
       if (remainingSalesMerchandise < requiredAmount) {
         const remainingFormatted = formatarMercadoria(remainingSalesMerchandise, registeredProduct.unit || 'unit');
         const requiredFormatted = formatarMercadoria(requiredAmount, registeredProduct.unit || 'unit');
-        alert(
-          `QUANTIDADE NÃO AUTORIZADA!\n\nVocê está tentando vender ${quantity} ${quantity > 1 ? 'quantidades/unidades' : 'quantidade/unidade'} com PESO OU MEDIDA total de ${requiredFormatted} do produto "${registeredProduct.name}", mas restam apenas ${remainingFormatted} no estoque de Mercadoria de Venda.\n\nPor favor, adicione mais estoque ou reduza a quantidade.`
-        );
+        setCalcFeedback({
+          type: 'error',
+          text: `Quantidade não autorizada: tentando vender ${quantity} ${quantity > 1 ? 'quantidades' : 'quantidade'} (${requiredFormatted}) de "${registeredProduct.name}", mas restam apenas ${remainingFormatted} no estoque.`,
+          product: registeredProduct
+        });
         return;
       }
     }
@@ -2162,6 +2456,10 @@ const CalculatorScreen = ({
         return item;
       }));
       setEditingItemId(null);
+      setCalcFeedback({
+        type: 'success',
+        text: `Alterações salvas em "${productName || 'Produto sem nome'}".`
+      });
     } else {
       // Adicionar novo item
       console.log("[DEBUG QUANTIDADE]", {
@@ -2205,14 +2503,11 @@ const CalculatorScreen = ({
         total: newItem.total
       });
 
-      alert(
-        `Produto: ${newItem.name}
-Quantidade: ${newItem.quantity}
-Peso/Medida: ${newItem.weightPerUnit}
-Unidade: ${newItem.unit}`
-      );
-
       setItems([...items, newItem]);
+      setCalcFeedback({
+        type: 'success',
+        text: `Adicionado: ${newItem.name} • ${obterLabelQuantidade(newItem.quantity)}: ${newItem.quantity} • ${obterLabelMercadoriaVenda(newItem.weightPerUnit || 0)}: ${formatarMercadoria(newItem.weightPerUnit || 0, newItem.unit || 'unit')}`
+      });
     }
 
     // Resetar campos
@@ -2223,6 +2518,7 @@ Unidade: ${newItem.unit}`
     setSegmento('');
     setSegmentoSearch('');
     setTamanho('');
+    setIsFilteringCalcProducts(false);
   };
 
   const startEditItem = (item: any) => {
@@ -2587,10 +2883,10 @@ Unidade: ${newItem.unit}`
       const precoUnitRatio = item.unit === 'gram' ? 1000 : 1;
       const precoUnitText = `${formatarMercadoria(precoUnitRatio, item.unit || 'unit')} — R$ ${(item.price || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
 
-      const weightLabel = obterLabelMedida(item.weightPerUnit || 0, item.unit || 'unit');
+      const weightLabel = obterLabelMercadoriaVenda(item.weightPerUnit || 0);
 
       text += `${idx + 1}. *${item.name || 'Produto'}*\n`;
-      text += `   • ${item.quantity <= 1 ? "Quantidade" : "Quantidades"}: ${item.quantity || 0}\n`;
+      text += `   • ${obterLabelQuantidade(item.quantity || 0)}: ${item.quantity || 0}\n`;
       text += `   • ${weightLabel}: ${weightText}\n`;
       if (item.comercializacao) {
         text += `   • Comercialização: ${item.comercializacao}\n`;
@@ -2653,10 +2949,10 @@ Unidade: ${newItem.unit}`
       saleItems.forEach((item: any, idx: number) => {
         if (!item) return;
         const weightText = formatarMercadoria(item.weightPerUnit || 0, item.unit || 'unit');
-        const weightLabel = obterLabelMedida(item.weightPerUnit || 0, item.unit || 'unit');
+        const weightLabel = obterLabelMercadoriaVenda(item.weightPerUnit || 0);
         
         text += `   ${idx + 1}. *${item.name || 'Produto'}*\n`;
-        text += `      • ${item.quantity <= 1 ? "Quantidade" : "Quantidades"}: ${item.quantity || 0}\n`;
+        text += `      • ${obterLabelQuantidade(item.quantity || 0)}: ${item.quantity || 0}\n`;
         text += `      • ${weightLabel}: ${weightText}\n`;
         if (item.comercializacao) {
           text += `      • Comercialização: ${item.comercializacao}\n`;
@@ -2831,17 +3127,18 @@ Unidade: ${newItem.unit}`
         innerY += 4;
       };
 
-      const isSingular = item.quantity <= 1;
+      const isSingular = (item.quantity || 0) <= 1;
+      const wPerUnit = Number(item.weightPerUnit || 0);
       drawItemField(isSingular ? "Quantidade:" : "Quantidades:", `${item.quantity || 0}`);
       drawItemField(isSingular ? "Produto:" : "Produtos:", `${item.name || "Produto"}`);
       drawItemField("Preço unitário:", `R$ ${itemPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
       drawItemField(isSingular ? "Total:" : "Totais:", `R$ ${itemTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, true);
       
-      const formattedWeight = formatarMercadoria(item.weightPerUnit || 0, item.unit || "unit");
-      drawItemField(isSingular ? "Peso ou Medida:" : "Pesos ou Medidas:", formattedWeight);
+      const formattedWeight = formatarMercadoria(wPerUnit, item.unit || "unit");
+      drawItemField(`${obterLabelMercadoriaVenda(wPerUnit)}:`, formattedWeight);
 
       if (item.comercializacao) {
-        drawItemField("Comercialização / Peso ou Medida:", item.comercializacao, true);
+        drawItemField("Comercialização / Mercadoria de venda:", item.comercializacao, true);
       }
       if (item.tamanho) {
         drawItemField("Tamanho:", item.tamanho, false, false);
@@ -3407,23 +3704,63 @@ Unidade: ${newItem.unit}`
               <div className="space-y-6">
                 {/* Nome do Produto */}
                 <div className="flex flex-col gap-2 relative">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Produto Selecionado</label>
-                  <div className="relative group">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Produto Selecionado</label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        id="btn-produtos-salvos-calc"
+                        type="button"
+                        onClick={() => {
+                          setIsFilteringCalcProducts(false);
+                          setShowCalcProductDropdown((prev) => !prev);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-black text-[10px] uppercase tracking-wider transition-colors flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Package size={12} />
+                        Produtos Salvos ({products.length})
+                      </button>
+                      {productName && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProductName('');
+                            setIsFilteringCalcProducts(false);
+                            setShowCalcProductDropdown(true);
+                            setTimeout(() => {
+                              document.getElementById('product-name-input')?.focus();
+                            }, 30);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-[10px] uppercase tracking-wider transition-colors cursor-pointer"
+                        >
+                          Limpar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className={cn("relative group", showCalcProductDropdown ? "z-50" : "")}>
                     <input
                       id="product-name-input"
                       type="text"
-                      placeholder="Ex: Tomate Cereja, Batata Doce..."
+                      placeholder="Digite ou clique em Produtos Salvos para selecionar..."
                       value={productName}
-                      onFocus={() => setShowCalcProductDropdown(true)}
-                      onChange={(e) => {
-                        setProductName(e.target.value);
+                      onFocus={() => {
+                        setIsFilteringCalcProducts(false);
                         setShowCalcProductDropdown(true);
                       }}
-                      className="w-full p-5 bg-slate-50 border-2 border-transparent rounded-[20px] focus:border-emerald-500 focus:bg-white outline-none transition-all font-bold text-slate-800 placeholder:text-slate-300 shadow-inner"
+                      onChange={(e) => {
+                        setProductName(e.target.value);
+                        setIsFilteringCalcProducts(e.target.value.trim().length > 0);
+                        setShowCalcProductDropdown(true);
+                      }}
+                      className="w-full p-5 pr-12 bg-slate-50 border-2 border-transparent rounded-[20px] focus:border-emerald-500 focus:bg-white outline-none transition-all font-bold text-slate-800 placeholder:text-slate-300 shadow-inner"
                     />
                     <button
                       type="button"
-                      onClick={() => setShowCalcProductDropdown(!showCalcProductDropdown)}
+                      aria-label="Abrir lista de produtos salvos"
+                      onClick={() => {
+                        setIsFilteringCalcProducts(false);
+                        setShowCalcProductDropdown((prev) => !prev);
+                      }}
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition flex items-center justify-center p-1 cursor-pointer"
                     >
                       <ChevronDown size={20} className={cn("transition-transform duration-200", showCalcProductDropdown ? "rotate-180" : "")} />
@@ -3437,133 +3774,107 @@ Unidade: ${newItem.unit}`
                         className="fixed inset-0 z-40" 
                         onClick={() => setShowCalcProductDropdown(false)} 
                       />
-                      <div className="absolute z-50 left-0 right-0 top-full mt-2 max-h-72 overflow-y-auto bg-white border border-slate-200 rounded-[20px] shadow-2xl divide-y divide-slate-100 p-2 animate-in fade-in slide-in-from-top-2 duration-150">
-                        <div className="p-2 border-b border-slate-50 font-black text-[9px] text-slate-400 flex items-center justify-between sticky top-0 bg-white z-10">
-                          PRODUTOS CADASTRADOS & ESTOQUE
-                          <button 
-                            type="button" 
-                            onClick={() => setShowCalcProductDropdown(false)}
-                            className="text-[10px] text-rose-500 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-md transition font-bold"
-                          >
-                            Fechar
-                          </button>
+                      <div className="absolute z-50 left-0 right-0 top-full mt-2 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-[20px] shadow-2xl divide-y divide-slate-100 p-2 animate-in fade-in slide-in-from-top-2 duration-150">
+                        <div className="p-2 border-b border-slate-100 font-black text-[9px] text-slate-400 flex items-center justify-between gap-2 sticky top-0 bg-white z-10">
+                          <div>PRODUTOS SALVOS & ESTOQUE ({products.length})</div>
+                          <div className="flex items-center gap-1.5">
+                            {isFilteringCalcProducts && products.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setIsFilteringCalcProducts(false)}
+                                className="text-[10px] text-emerald-700 hover:text-emerald-900 bg-emerald-50 px-2.5 py-1 rounded-md transition font-bold cursor-pointer"
+                              >
+                                Mostrar todos
+                              </button>
+                            )}
+                            <button 
+                              type="button" 
+                              onClick={() => setShowCalcProductDropdown(false)}
+                              className="text-[10px] text-rose-500 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-md transition font-bold cursor-pointer"
+                            >
+                              Fechar
+                            </button>
+                          </div>
                         </div>
                         <div className="divide-y divide-slate-50">
                           {(() => {
-                            const filtered = products.filter(p => 
-                              p.name.toLowerCase().includes(productName.toLowerCase())
-                            );
+                            const searchTerm = (productName || '').trim().toLowerCase();
+                            const filtered = isFilteringCalcProducts && searchTerm
+                              ? products.filter(p => (p.name || '').toLowerCase().includes(searchTerm))
+                              : products;
 
                             if (filtered.length === 0) {
                               return (
-                                <div className="p-4 text-center">
-                                  
-                                    Adicionar "{productName || 'Novo Produto'}" como produto avulso.
-                                  
+                                <div className="p-4 text-center space-y-3">
+                                  <div className="text-xs font-semibold text-slate-500">
+                                    {products.length === 0
+                                      ? 'Nenhum produto salvo cadastrado ainda.'
+                                      : `Nenhum produto salvo encontrado para "${productName}".`}
+                                  </div>
+                                  <div className="flex flex-wrap items-center justify-center gap-2">
+                                    {productName.trim() && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setShowCalcProductDropdown(false);
+                                          setTimeout(() => {
+                                            document.getElementById('price-input')?.focus();
+                                          }, 40);
+                                        }}
+                                        className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                      >
+                                        Usar "{productName.trim()}" como avulso
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setShowCalcProductDropdown(false);
+                                        setActiveTab('products');
+                                      }}
+                                      className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                                    >
+                                      Ir para aba Produto cadastrar
+                                    </button>
+                                  </div>
                                 </div>
                               );
                             }
 
                             return filtered.map((p) => {
-                              const q0 = p.quantity || 0;
-                              const m = p.salesMerchandiseQty || 0;
-
-                              let totalSold = 0;
-                              if (m <= 0) {
-                                const totalSoldInHistory = salesHistory.reduce((acc, sale) => {
-                                  if (!sale?.items) return acc;
-
-                                  const soldInSale = sale.items
-                                    .filter((item: any) => (item.name || '').trim().toLowerCase() === p.name.trim().toLowerCase())
-                                    .reduce(
-                                      (sum: number, item: any) =>
-                                        sum + Number(item.quantity || 0),
-                                      0
-                                    );
-
-                                  return acc + soldInSale;
-                                }, 0);
-
-                                const totalInCurrentCart = items.reduce((acc, item) => {
-                                  if (editingItemId && item.id === editingItemId) return acc;
-                                  if (item.name.trim().toLowerCase() === p.name.trim().toLowerCase()) {
-                                      return acc + (item.quantity || 0);
-                                  }
-                                  return acc;
-                                }, 0);
-
-                                totalSold = totalSoldInHistory + totalInCurrentCart;
-                              } else {
-                                const totalSoldInHistory = salesHistory.reduce((acc, sale) => {
-                                  if (!sale?.items) return acc;
-                                  return acc + obterTotalMercadoriaVendida(p, sale.items);
-                                }, 0);
-
-                                const totalInCurrentCart = obterTotalMercadoriaVendida(
-                                  p,
-                                  items.filter(item => !(editingItemId && item.id === editingItemId))
-                                );
-
-                                totalSold = totalSoldInHistory + totalInCurrentCart;
-                              }
-
-                              const { remainingQty, remainingStockItem } = calcularEstoque(q0, m, totalSold);
-
-                              const hasStock = m <= 0 ? (remainingQty > 0) : (remainingQty > 0 || remainingStockItem > 0);
+                              const { remainingQty, remainingStockItem, isZeroStock } = obterStatusEstoqueProduto(p);
+                              const isSelectedProd = (p.name || '').trim().toLowerCase() === searchTerm && searchTerm.length > 0;
 
                               return (
                                 <button
                                   key={p.id}
                                   type="button"
-                                  onClick={() => {
-                                    setProductName(p.name);
-                                    if (p.unit) setUnit(p.unit as any);
-                                    if (p.weightPerUnit !== undefined) setWeightPerUnit(p.weightPerUnit);
-                                    const priceToUse = (p.salePrice !== undefined && p.salePrice > 0) ? p.salePrice : p.costPrice;
-                                    if (priceToUse) setPrice(priceToUse);
-                                    if (p.segmento) {
-                                      setSegmento(p.segmento);
-                                      setSegmentoSearch(p.segmento);
-                                    } else {
-                                      setSegmento('');
-                                      setSegmentoSearch('');
-                                    }
-                                    if (p.tamanho) {
-                                      setTamanho(p.tamanho);
-                                    } else {
-                                      setTamanho('');
-                                    }
-                                    if (p.comercialUnit) {
-                                      setComercialUnit(p.comercialUnit);
-                                    } else {
-                                      setComercialUnit('');
-                                    }
-                                    if (p.comercialText) {
-                                      setComercialText(p.comercialText);
-                                    } else {
-                                      setComercialText('');
-                                    }
-                                    setShowCalcProductDropdown(false);
-                                    setTimeout(() => {
-                                      document.getElementById('price-input')?.focus();
-                                    }, 50);
-                                  }}
-                                  className="w-full text-left font-semibold text-xs text-slate-700 p-3 hover:bg-emerald-50 hover:text-emerald-800 transition-colors flex items-center justify-between border-0 bg-transparent rounded-xl cursor-pointer"
+                                  onClick={() => selecionarProdutoSalvoNaCalculadora(p)}
+                                  className={cn(
+                                    "w-full text-left font-semibold text-xs p-3 transition-colors flex items-center justify-between border-0 rounded-xl cursor-pointer",
+                                    isSelectedProd
+                                      ? "bg-emerald-50 text-emerald-900"
+                                      : "bg-transparent text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"
+                                  )}
                                 >
                                   <div className="flex flex-col gap-0.5">
                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                      
-                                      {p.name}
+                                      <div className="font-bold">{p.name}</div>
                                       {p.tamanho && (<div className="text-[9px] font-black uppercase text-blue-700 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded-md">{p.tamanho}</div>)}
+                                      {isZeroStock && (
+                                        <div className="inline-flex items-center gap-1 text-[9px] font-black uppercase text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-md">
+                                          <AlertTriangle size={10} /> Estoque zerado
+                                        </div>
+                                      )}
                                     </div>
                                     
-                                    Venda: R$ {(p.salePrice || p.costPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • {remainingQty <= 1 ? 'Quantidade' : 'Quantidades'}: {remainingQty}
-                                    
+                                    <div className="tabular-nums">
+                                      Venda: R$ {(p.salePrice || p.costPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • {remainingQty <= 1 ? 'Quantidade' : 'Quantidades'}: {remainingQty}
+                                    </div>
                                   </div>
-                                  <div className="text-right shrink-0">
-                                    
-                                      Estoque: {remainingStockItem}
-                                    
+                                  <div className="text-right shrink-0 tabular-nums">
+                                    <div>Estoque: {remainingStockItem}</div>
+                                    <div className="text-[10px] font-black text-emerald-600">Selecionar</div>
                                   </div>
                                 </button>
                               );
@@ -3573,13 +3884,44 @@ Unidade: ${newItem.unit}`
                       </div>
                     </>
                   )}
+
+                  {(() => {
+                    const selectedNameNorm = (productName || '').trim().toLowerCase();
+                    if (!selectedNameNorm) return null;
+                    const matchedProd = products.find(
+                      (p) => (p.name || '').trim().toLowerCase() === selectedNameNorm
+                    );
+                    if (!matchedProd) return null;
+                    const { isZeroStock } = obterStatusEstoqueProduto(matchedProd);
+                    if (!isZeroStock) return null;
+                    return (
+                      <div
+                        role="alert"
+                        className="mt-1 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-2.5 text-xs font-bold">
+                          <AlertTriangle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+                          <div>
+                            Estoque zerado — "{matchedProd.name}" está sem saldo disponível para venda.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => irParaReposicaoNaQuantidade(matchedProd)}
+                          className="px-4 py-2 min-h-[40px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                        >
+                          Repor na aba Quantidade
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Preço Base */}
                 <div className="flex flex-col gap-2">
                   <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Valor do Produto</label>
                   <div className="relative">
-                    R$
+                    <div className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 font-black text-xl text-slate-400">R$</div>
                     <input
                       id="price-input"
                       type="number"
@@ -3630,11 +3972,11 @@ Unidade: ${newItem.unit}`
                   </div>
                 </div>
 
-                {/* Calculadora de Peso/Quantidade */}
+                {/* Calculadora de Mercadoria de Venda e Quantidade */}
                 <div className="space-y-4 pt-6 border-t border-slate-100">
                   <div className="flex items-center justify-between px-1">
                     <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                       <Calculator size={14} className="text-emerald-500" /> Calculadora de Peso/Quantidade
+                       <Calculator size={14} className="text-emerald-500" /> Calculadora de Mercadoria de Venda e Quantidade
                     </h3>
                   </div>
 
@@ -3644,13 +3986,15 @@ Unidade: ${newItem.unit}`
                         <div className="w-8 h-8 bg-blue-50 rounded-lg flex items-center justify-center text-blue-500">
                           <Hash size={16} />
                         </div>
-                        Balança Digital
+                        <div className="text-xs font-extrabold text-slate-700">Balança Digital</div>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-2">
-                        <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">QUANTIDADE</label>
+                        <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">
+                          {obterLabelQuantidade(quantity || 0, true)}
+                        </label>
                         <input
                           id="quantity-input"
                           type="number"
@@ -3661,7 +4005,7 @@ Unidade: ${newItem.unit}`
                       </div>
                       <div className="space-y-2">
                         <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">
-                          {obterLabelMedida(1, unit).toUpperCase()}
+                          {obterLabelMercadoriaVenda(weightPerUnit || 0, true)} ({formatUnitLabel(weightPerUnit || 0, unit).toUpperCase()})
                         </label>
                         <div className="relative group">
                           <input
@@ -3670,11 +4014,11 @@ Unidade: ${newItem.unit}`
                             step="1"
                             value={weightPerUnit || 0}
                             onChange={(e) => setWeightPerUnit(Number(e.target.value))}
-                            className="w-full p-4 pr-12 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-black text-xl text-slate-800 shadow-sm"
+                            className="w-full p-4 pr-28 bg-white border-2 border-slate-100 rounded-[16px] outline-none font-black text-xl text-slate-800 shadow-sm"
                           />
-                          
-                            {getUnitAbbreviation(unit)}
-                          
+                          <div className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black uppercase text-slate-400">
+                            {formatUnitLabel(weightPerUnit || 0, unit)}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -3716,7 +4060,7 @@ Unidade: ${newItem.unit}`
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Peso ou Medida</label>
+                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Mercadoria de Venda</label>
                           <input
                             id="comercial-text-input"
                             type="text"
@@ -3830,6 +4174,46 @@ Unidade: ${newItem.unit}`
                       </p>
                     </div>
 
+                    {calcFeedback && (
+                      <div
+                        role={calcFeedback.type === 'error' ? 'alert' : 'status'}
+                        className={cn(
+                          "p-3.5 rounded-2xl border text-xs font-bold flex flex-col gap-2.5",
+                          calcFeedback.type === 'error'
+                            ? "bg-rose-50 border-rose-200 text-rose-700"
+                            : "bg-emerald-50 border-emerald-200 text-emerald-700"
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-2">
+                            {calcFeedback.type === 'error' && (
+                              <AlertTriangle size={15} className="text-rose-600 shrink-0 mt-0.5" />
+                            )}
+                            <div>{calcFeedback.text}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setCalcFeedback(null)}
+                            className="shrink-0 opacity-70 hover:opacity-100 cursor-pointer"
+                            aria-label="Fechar aviso"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                        {calcFeedback.type === 'error' && calcFeedback.product && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => irParaReposicaoNaQuantidade(calcFeedback.product)}
+                              className="px-4 py-2 min-h-[38px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                            >
+                              Repor na aba Quantidade
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {editingItemId ? (
                       <div className="flex flex-col sm:flex-row gap-3">
                         <button
@@ -3867,10 +4251,9 @@ Unidade: ${newItem.unit}`
                                 : "bg-white border-slate-100 shadow-sm"
                             )}>
                               <div className="flex flex-col gap-0.5">
-                                
-                                  {index + 1}. {item.name}
-                                  
-                                  
+                                <div className="flex items-center gap-2">
+                                  <div className="font-bold text-slate-800 text-xs">{index + 1}. {item.name}</div>
+                                  <div className="flex items-center gap-1">
                                     <button
                                       onClick={() => startEditItem(item)}
                                       title="Editar Produto"
@@ -3890,22 +4273,21 @@ Unidade: ${newItem.unit}`
                                     >
                                       <X size={11} />
                                     </button>
-                                  
-
+                                  </div>
                                   {editingItemId === item.id && (
-                                    <div>Editando</div>
+                                    <div className="text-[9px] font-black text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md">Editando</div>
                                   )}
-                                
+                                </div>
                                 <div className="flex flex-col text-[9px] uppercase font-bold text-slate-500 gap-0.5">
-                                  {item.quantity <= 1 ? "Quantidade" : "Quantidades"}: {item.quantity}
-                                  {obterLabelMedida(item.weightPerUnit, item.unit)}: {formatarMercadoria(item.weightPerUnit, item.unit)}
+                                  <div>{obterLabelQuantidade(item.quantity)}: {item.quantity}</div>
+                                  <div>{obterLabelMercadoriaVenda(item.weightPerUnit || 0)}: {formatarMercadoria(item.weightPerUnit || 0, item.unit)}</div>
                                   {item.comercializacao && (<div className="text-emerald-600 font-extrabold normal-case">Comercialização: {item.comercializacao}</div>)}
                                   {item.segmento && (<div className="text-amber-700 font-extrabold normal-case">Categoria: {formatCategoryDisplay(item.segmento)}</div>)}
                                   {item.tamanho && (<div className="text-blue-600 font-extrabold normal-case">Tamanho: {item.tamanho}</div>)}
-                                  Valor do Produto: {formatarMercadoria(item.unit === 'gram' ? 1000 : 1, item.unit)} — R$ {item.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                  <div>Valor do Produto: {formatarMercadoria(item.unit === 'gram' ? 1000 : 1, item.unit)} — R$ {item.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-2 md:gap-4 shrink-0">
+                              <div className="flex items-center gap-2 md:gap-4 shrink-0 font-black text-emerald-700 text-sm">
                                 R$ {item.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </div>
                             </div>
@@ -3980,14 +4362,14 @@ Unidade: ${newItem.unit}`
                 <div className="w-full">
                   <label className="text-[10px] font-bold uppercase tracking-widest opacity-50 block mb-1">Valor Recebido</label>
                   <div className="relative">
-                    R$
+                    <div className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-xl font-black text-white/40">R$</div>
                     <input
                       id="amount-received-input"
                       type="number"
                       placeholder="0,00"
                       value={amountReceived || ''}
                       onChange={(e) => setAmountReceived(Number(e.target.value))}
-                      className="w-full bg-transparent border-none pl-8 p-0 text-3xl font-black focus:outline-none placeholder:text-white/10"
+                      className="w-full bg-transparent border-none pl-9 p-0 text-3xl font-black focus:outline-none placeholder:text-white/10"
                     />
                   </div>
                 </div>
@@ -4091,16 +4473,21 @@ Unidade: ${newItem.unit}`
                 <div className="mb-8 w-full max-w-full overflow-hidden">
                   <label className="text-[11px] font-bold uppercase opacity-60 block">Total a Receber</label>
                   <div className="flex flex-wrap items-baseline gap-1.5 mt-1 w-full max-w-full overflow-hidden">
-                    R$
-                    
+                    <div className="text-lg font-bold opacity-80">R$</div>
+                    <div className="text-4xl font-black tracking-tight tabular-nums">
                       {(typeof total === 'number' ? total : 0).toLocaleString('pt-BR', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}
-                    
+                    </div>
                   </div>
                 </div>
 
                 <div className="space-y-4 pt-8 border-t border-white/20 w-full max-w-full overflow-hidden">
                   <div className="flex flex-col gap-3 w-full max-w-full">
-                    QUANTIDADES DE ITENS
+                    <div className="flex items-center justify-start gap-2 text-[10px] font-black uppercase tracking-widest text-white/90">
+                      <div>{totalQuantity <= 1 ? 'QUANTIDADE DE ITEM:' : 'QUANTIDADES DE ITENS:'}</div>
+                      <div className="bg-white/20 px-2.5 py-0.5 rounded-lg font-mono tabular-nums text-xs text-white">
+                        {totalQuantity}
+                      </div>
+                    </div>
                     <div className="space-y-2 max-h-40 overflow-y-auto pr-1 w-full max-w-full">
                       {items.map((item, index) => {
                         if (!item || !item.id) return null;
@@ -4108,9 +4495,10 @@ Unidade: ${newItem.unit}`
                         return (
                           <div key={item.id} className="flex flex-col text-[10px] border-b border-white/10 pb-2 last:border-0 font-sans gap-0.5 w-full max-w-full overflow-hidden">
                             <div className="flex items-center justify-between gap-2 max-w-full">
-                              
-                                {index + 1}. {item.name || "Produto"} — {item.quantity <= 1 ? "Quantidade" : "Quantidades"}: {item.quantity || 0}
-                                
+                              <div className="font-bold">
+                                {index + 1}. {item.name || "Produto"} — {obterLabelQuantidade(item.quantity || 0)}: {item.quantity || 0}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
                                   <button
                                     onClick={() => startEditItem(item)}
                                     title="Editar Produto"
@@ -4125,13 +4513,14 @@ Unidade: ${newItem.unit}`
                                   >
                                     <X size={9} />
                                   </button>
-                                
-                              
+                              </div>
                             </div>
-                            {obterLabelMedida(item.weightPerUnit || 0, item.unit || "unit")}: {formatarMercadoria(item.weightPerUnit || 0, item.unit || "unit")}
-                            {item.comercializacao && (<div className="text-emerald-600 font-extrabold normal-case">Comercialização: {item.comercializacao}</div>)}
-                            {item.segmento && (<div className="text-amber-700 font-extrabold normal-case">Categoria: {formatCategoryDisplay(item.segmento)}</div>)}
-                            {item.tamanho && (<div className="text-blue-600 font-extrabold normal-case">Tamanho: {item.tamanho}</div>)}
+                            <div className="text-white/85 font-semibold">
+                              {obterLabelMercadoriaVenda(item.weightPerUnit || 0)}: {formatarMercadoria(item.weightPerUnit || 0, item.unit || "unit")}
+                            </div>
+                            {item.comercializacao && (<div className="text-emerald-100 font-extrabold normal-case">Comercialização: {item.comercializacao}</div>)}
+                            {item.segmento && (<div className="text-amber-100 font-extrabold normal-case">Categoria: {formatCategoryDisplay(item.segmento)}</div>)}
+                            {item.tamanho && (<div className="text-blue-100 font-extrabold normal-case">Tamanho: {item.tamanho}</div>)}
                             <div className="flex flex-col ml-1 mt-1">
                               Valor do Produto
                               R$ {itemTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -4262,7 +4651,9 @@ Unidade: ${newItem.unit}`
 
                 {/* Quantidade em estoque */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">QUANTIDADE DO PRODUTO (DESEMBOLSO POR QUANTIDADE)</label>
+                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">
+                    {productFormQuantity > 1 ? 'QUANTIDADES DO PRODUTO' : 'QUANTIDADE DO PRODUTO'} (DESEMBOLSO POR QUANTIDADE)
+                  </label>
                   <input
                     type="number"
                     placeholder="0"
@@ -4272,7 +4663,7 @@ Unidade: ${newItem.unit}`
                   />
                 </div>
 
-                {/* Mercadoria de Vendas com ícones e abreviações em português */}
+                {/* Mercadoria de Vendas */}
                 <div className="space-y-2">
                   <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1 block">MERCADORIAS DE VENDAS</label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -4299,9 +4690,11 @@ Unidade: ${newItem.unit}`
                   </div>
                 </div>
 
-                {/* Peso/Medida (Quantidade de Mercadorias de Vendas) */}
+                {/* Mercadoria de venda (numeral + seleção de mercadoria) */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">PESO/MEDIDA</label>
+                  <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">
+                    {obterLabelMercadoriaVenda(productFormSalesMerchandiseQty || 0, true)} ({formatUnitLabel(productFormSalesMerchandiseQty || 0, productFormUnit).toUpperCase()})
+                  </label>
                   <input
                     type="number"
                     placeholder="0"
@@ -4336,7 +4729,7 @@ Unidade: ${newItem.unit}`
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Peso ou Medida</label>
+                      <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Mercadoria de Venda</label>
                       <input
                         type="text"
                         placeholder=""
@@ -4523,7 +4916,9 @@ Unidade: ${newItem.unit}`
                   </div>
                 </div>
                 <div className="flex items-center justify-between">
-                  <div className="font-semibold text-slate-500">Quantidade adicionada:</div>
+                  <div className="font-semibold text-slate-500">
+                    {productFormQuantity > 1 ? 'Quantidades adicionadas:' : 'Quantidade adicionada:'}
+                  </div>
                   <div className="font-bold text-slate-800">
                     {productFormQuantity}
                   </div>
@@ -4602,22 +4997,29 @@ Unidade: ${newItem.unit}`
                     {filteredProducts.length > 0 ? (
                       <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2">
                         {filteredProducts.map((p) => {
-                          const metrics = getProductMetrics(p);
-                          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                          const isAvailable = metrics.remainingContent > 0;
+                          const { isZeroStock } = obterStatusEstoqueProduto(p);
                           const salesQty = p.salesMerchandiseQty !== undefined ? p.salesMerchandiseQty : 0;
                           const isSalesQtyPlural = salesQty > 1;
-                          const rawUnitLabel = formatUnitLabel(salesQty, p.unit || 'unit');
-                          const unitLabelFormatted = rawUnitLabel.charAt(0).toUpperCase() + rawUnitLabel.slice(1);
                           const mercadoriaLabel = isSalesQtyPlural ? "Mercadorias de Vendas" : "Mercadoria de Venda";
 
                           return (
                             <div key={p.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-sm transition-all gap-4">
-                              <div className="space-y-2 flex-grow">
-                                <div className="flex flex-wrap items-center gap-2.5">
+                              <div className="space-y-2.5 flex-grow">
+                                <div className="flex flex-wrap items-center justify-between gap-2.5">
                                   <div className="font-bold text-slate-800 text-sm">{p.name}</div>
                                   
-                                  <div className="flex items-center gap-1 shrink-0">
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        selecionarProdutoSalvoNaCalculadora(p);
+                                        setActiveTab('calculator');
+                                      }}
+                                      className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                                      title="Selecionar este produto na Calculadora"
+                                    >
+                                      <Calculator size={11} /> Calcular
+                                    </button>
                                     <button
                                       onClick={() => startEditProduct(p)}
                                       className="w-6 h-6 text-slate-400 hover:text-emerald-500 rounded-md flex items-center justify-center transition-colors bg-transparent border-0 cursor-pointer"
@@ -4635,18 +5037,34 @@ Unidade: ${newItem.unit}`
                                   </div>
                                 </div>
 
+                                {isZeroStock && (
+                                  <div
+                                    role="alert"
+                                    className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                                  >
+                                    <div className="flex items-center gap-2 text-xs font-bold">
+                                      <AlertTriangle size={15} className="text-rose-600 shrink-0" />
+                                      <div>Estoque zerado — sem saldo disponível para venda.</div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => irParaReposicaoNaQuantidade(p)}
+                                      className="px-3.5 py-2 min-h-[38px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                                    >
+                                      Repor na aba Quantidade
+                                    </button>
+                                  </div>
+                                )}
+
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-[10px] font-bold text-slate-500 uppercase">
                                   <div>
-                                    {p.quantity <= 1 ? "Quantidade" : "Quantidades"}: <div className="text-slate-900 normal-case">{p.quantity}</div>
+                                    {obterLabelQuantidade(p.quantity)}: <div className="text-slate-900 normal-case">{p.quantity}</div>
                                   </div>
                                   <div>
                                     Desembolso: <div className="text-emerald-600 normal-case">R$ {(p.costPrice * p.quantity).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
                                   </div>
-                                  <div>
-                                    {mercadoriaLabel}: <div className="text-indigo-800 font-extrabold normal-case">{unitLabelFormatted}</div>
-                                  </div>
-                                  <div>
-                                    PESO/MEDIDA: <div className="text-indigo-800 font-extrabold normal-case">{salesQty}</div>
+                                  <div className="sm:col-[1/3]">
+                                    {mercadoriaLabel}: <div className="text-indigo-800 font-extrabold normal-case">{formatarMercadoria(salesQty, p.unit || 'unit')}</div>
                                   </div>
                                   {p.empresaFornecedora && (
                                     <div className="sm:col-[1/3]">
@@ -4893,9 +5311,11 @@ Unidade: ${newItem.unit}`
                       </div>
                     </div>
 
-                    {/* Peso/Medida (Bloqueado) */}
+                    {/* Mercadoria de venda (Bloqueado) */}
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">PESO/MEDIDA</label>
+                      <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">
+                        {obterLabelMercadoriaVenda(stockEditSalesMerchandiseQty || 0, true)} ({formatUnitLabel(stockEditSalesMerchandiseQty || 0, stockEditUnit || 'unit').toUpperCase()})
+                      </label>
                       <input
                         type="number"
                         disabled
@@ -4929,7 +5349,7 @@ Unidade: ${newItem.unit}`
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Peso ou Medida</label>
+                          <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Mercadoria de Venda</label>
                           <input
                             type="text"
                             disabled
@@ -5184,21 +5604,14 @@ Unidade: ${newItem.unit}`
                                   </div>
                                 </div>
 
-                                {/* MERCADORIA DE VENDA */}
-                                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-1">
-                                  <div className="font-extrabold text-[7px] text-black uppercase tracking-wider shrink-0">MERCADORIA DE VENDA:</div>
-                                  <div className="w-[1px] h-3 bg-slate-200 shrink-0"></div>
-                                  <div className="font-black text-black text-[7px]">
-                                    {UNITS.find(u => u.id === p.unit)?.label || formatUnitLabel(1, p.unit)}
-                                  </div>
-                                </div>
-
-                                {/* PESO/MEDIDA */}
+                                {/* MERCADORIA DE VENDA (numeração primeiro depois unidade completa) */}
                                 <div className="flex items-center gap-1.5">
-                                  <div className="font-extrabold text-[7px] text-black uppercase tracking-wider shrink-0">PESO/MEDIDA:</div>
+                                  <div className="font-extrabold text-[7px] text-black uppercase tracking-wider shrink-0">
+                                    {obterLabelMercadoriaVenda(p.salesMerchandiseQty || p.weightPerUnit || 0, true)}:
+                                  </div>
                                   <div className="w-[1px] h-3 bg-slate-200 shrink-0"></div>
                                   <div className="font-black text-black text-[7px]">
-                                    {p.salesMerchandiseQty || p.weightPerUnit || 0}
+                                    {formatarMercadoria(Number(p.salesMerchandiseQty || p.weightPerUnit || 0), p.unit || 'unit')}
                                   </div>
                                 </div>
                               </div>
@@ -5229,20 +5642,13 @@ Unidade: ${newItem.unit}`
                                 </div>
 
                                 {/* MERCADORIA DE VENDA */}
-                                <div className="flex items-center gap-1.5 border-b border-white/20 pb-1">
-                                  <div className="font-extrabold text-[7px] text-white/90 uppercase tracking-wider shrink-0">MERCADORIA DE VENDA:</div>
-                                  <div className="w-[1px] h-3 bg-white/40 shrink-0"></div>
-                                  <div className="font-black text-white text-[7px]">
-                                    {totalSold}
-                                  </div>
-                                </div>
-
-                                {/* PESO/MEDIDA */}
                                 <div className="flex items-center gap-1.5">
-                                  <div className="font-extrabold text-[7px] text-white/90 uppercase tracking-wider shrink-0">PESO/MEDIDA:</div>
+                                  <div className="font-extrabold text-[7px] text-white/90 uppercase tracking-wider shrink-0">
+                                    {obterLabelMercadoriaVenda(totalSold, true)}:
+                                  </div>
                                   <div className="w-[1px] h-3 bg-white/40 shrink-0"></div>
                                   <div className="font-black text-white text-[7px]">
-                                    {p.weightPerUnit ? ((m > 0 ? totalSold : soldQtyUnit) * p.weightPerUnit) : (p.salesMerchandiseQty || 0)}
+                                    {formatarMercadoria(totalSold, p.unit || 'unit')}
                                   </div>
                                 </div>
                               </div>
@@ -5419,15 +5825,15 @@ Unidade: ${newItem.unit}`
                                 {item.quantity <= 1 ? "Total" : "Totais"}: <strong className="text-emerald-600 font-extrabold">R$ {itemTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
                               </div>
 
-                              {/* Peso ou Medida */}
+                              {/* Mercadoria de venda */}
                               <div className="text-[10px] text-slate-500 font-semibold block">
-                                {item.quantity <= 1 ? "Peso ou Medida" : "Pesos ou Medidas"}: <strong className="text-slate-900 font-bold">{formatarMercadoria(item.weightPerUnit, item.unit || 'unit')}</strong>
+                                {obterLabelMercadoriaVenda(item.weightPerUnit || 0)}: <strong className="text-slate-900 font-bold">{formatarMercadoria(item.weightPerUnit || 0, item.unit || 'unit')}</strong>
                               </div>
 
-                              {/* Comercialização / Peso ou Medida */}
+                              {/* Comercialização / Mercadoria de venda */}
                               {item.comercializacao && (
                                 <div className="text-[10px] text-slate-500 font-semibold block">
-                                  Comercialização / Peso ou Medida: <strong className="text-emerald-700 font-extrabold">{item.comercializacao}</strong>
+                                  Comercialização / Mercadoria de venda: <strong className="text-emerald-700 font-extrabold">{item.comercializacao}</strong>
                                 </div>
                               )}
 
@@ -5905,13 +6311,13 @@ Unidade: ${newItem.unit}`
                                                     {item.name || 'Produto'}
                                                   </div>
                                                   <div className="text-slate-500 font-medium flex flex-wrap gap-x-2">
-                                                    <div>Qtd: <strong className="text-slate-800 font-bold">{item.quantity}</strong></div>
+                                                    <div>{obterLabelQuantidade(item.quantity || 0)}: <strong className="text-slate-800 font-bold">{item.quantity}</strong></div>
                                                     <div>Valor do Produto: <strong className="text-slate-800 font-bold">R$ {itemPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>
-                                                    <div>Peso/Medida: <strong className="text-slate-800 font-bold">{formatarMercadoria(item.weightPerUnit, item.unit || 'unit')}</strong></div>
+                                                    <div>{obterLabelMercadoriaVenda(item.weightPerUnit || 0)}: <strong className="text-slate-800 font-bold">{formatarMercadoria(item.weightPerUnit || 0, item.unit || 'unit')}</strong></div>
                                                   </div>
                                                   {(item.comercializacao || item.segmento || item.tamanho) && (
                                                     <div className="text-[10px] text-slate-400 font-medium flex flex-wrap gap-x-2">
-                                                      {item.comercializacao && <div>Medida Comercial: <strong className="text-slate-600 font-semibold">{item.comercializacao}</strong></div>}
+                                                      {item.comercializacao && <div>Comercialização / Mercadoria de venda: <strong className="text-slate-600 font-semibold">{item.comercializacao}</strong></div>}
                                                       {item.segmento && <div>Categoria: <strong className="text-slate-600 font-semibold">{formatCategoryDisplay(item.segmento)}</strong></div>}
                                                       {item.tamanho && <div>Tamanho: <strong className="text-slate-600 font-semibold">{item.tamanho}</strong></div>}
                                                     </div>
@@ -6072,13 +6478,13 @@ Unidade: ${newItem.unit}`
                                                     {item.name || 'Produto'}
                                                   </div>
                                                   <div className="text-slate-500 font-medium flex flex-wrap gap-x-2">
-                                                    <div>Qtd: <strong className="text-slate-800 font-bold">{item.quantity}</strong></div>
+                                                    <div>{obterLabelQuantidade(item.quantity || 0)}: <strong className="text-slate-800 font-bold">{item.quantity}</strong></div>
                                                     <div>Valor do Produto: <strong className="text-slate-800 font-bold">R$ {itemPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>
-                                                    <div>Peso/Medida: <strong className="text-slate-800 font-bold">{formatarMercadoria(item.weightPerUnit, item.unit || 'unit')}</strong></div>
+                                                    <div>{obterLabelMercadoriaVenda(item.weightPerUnit || 0)}: <strong className="text-slate-800 font-bold">{formatarMercadoria(item.weightPerUnit || 0, item.unit || 'unit')}</strong></div>
                                                   </div>
                                                   {(item.comercializacao || item.segmento || item.tamanho) && (
                                                     <div className="text-[10px] text-slate-400 font-medium flex flex-wrap gap-x-2">
-                                                      {item.comercializacao && <div>Medida Comercial: <strong className="text-slate-600 font-semibold">{item.comercializacao}</strong></div>}
+                                                      {item.comercializacao && <div>Comercialização / Mercadoria de venda: <strong className="text-slate-600 font-semibold">{item.comercializacao}</strong></div>}
                                                       {item.segmento && <div>Categoria: <strong className="text-slate-600 font-semibold">{formatCategoryDisplay(item.segmento)}</strong></div>}
                                                       {item.tamanho && <div>Tamanho: <strong className="text-slate-600 font-semibold">{item.tamanho}</strong></div>}
                                                     </div>
@@ -6315,23 +6721,25 @@ Unidade: ${newItem.unit}`
                                   </strong>
                                 </div>
 
-                                {/* Peso ou Medida */}
-                                <div className="flex flex-col gap-1 pb-1">
-                                  <div className="text-slate-400 text-[8.5px] font-black uppercase tracking-wider block">
-                                    Peso ou Medida:
-                                  </div>
-                                  <strong className="text-slate-800 normal-case text-xs font-bold leading-normal font-mono">
-                                    {(() => {
-                                      const wVal = p.salesMerchandiseQty !== undefined && p.salesMerchandiseQty !== null && Number(p.salesMerchandiseQty) !== 0
-                                        ? Number(p.salesMerchandiseQty)
-                                        : (p.weightPerUnit !== undefined && p.weightPerUnit !== null && Number(p.weightPerUnit) !== 0
-                                          ? Number(p.weightPerUnit)
-                                          : (p.peso !== undefined && p.peso !== null && Number(p.peso) !== 0 ? Number(p.peso) : (p.quantity || 1)));
-                                      const u = p.unit || 'un';
-                                      return `${wVal} ${formatUnitLabel(wVal, u)}`;
-                                    })()}
-                                  </strong>
-                                </div>
+                                {/* Mercadoria de venda */}
+                                {(() => {
+                                  const wVal = p.salesMerchandiseQty !== undefined && p.salesMerchandiseQty !== null && Number(p.salesMerchandiseQty) !== 0
+                                    ? Number(p.salesMerchandiseQty)
+                                    : (p.weightPerUnit !== undefined && p.weightPerUnit !== null && Number(p.weightPerUnit) !== 0
+                                      ? Number(p.weightPerUnit)
+                                      : (p.peso !== undefined && p.peso !== null && Number(p.peso) !== 0 ? Number(p.peso) : (p.quantity || 1)));
+                                  const u = p.unit || 'unit';
+                                  return (
+                                    <div className="flex flex-col gap-1 pb-1">
+                                      <div className="text-slate-400 text-[8.5px] font-black uppercase tracking-wider block">
+                                        {obterLabelMercadoriaVenda(wVal)}:
+                                      </div>
+                                      <strong className="text-slate-800 normal-case text-xs font-bold leading-normal font-mono">
+                                        {`${wVal} ${formatUnitLabel(wVal, u)}`}
+                                      </strong>
+                                    </div>
+                                  );
+                                })()}
 
                                 <div className="flex flex-col gap-1 pb-1 mt-2.5 pt-2.5 border-t border-dashed border-slate-100">
                                   <div className="text-slate-400 text-[8.5px] font-black uppercase tracking-wider block">Valor do Produto:</div>
@@ -6762,38 +7170,84 @@ Unidade: ${newItem.unit}`
                         </h4>
                       </div>
 
-                      {/* Tech Specifications */}
-                      <div className="space-y-1 text-[8px] bg-slate-50 p-2.5 rounded-lg border border-slate-100 font-sans font-medium text-slate-600">
-                        <div className="flex justify-between">
-                          <div className="text-slate-400 font-bold uppercase text-[7.5px]">Código FL:</div>
-                          <strong className="text-indigo-600 font-bold font-mono text-[8px]">{obterCodigoFLProduto(labelPreviewProduct)}</strong>
-                        </div>
-                        <div className="flex justify-between">
-                          <div className="text-slate-400 font-bold uppercase text-[7.5px]">Categoria:</div>
-                          <strong className="text-slate-800 font-bold uppercase">{formatCategoryDisplay(labelPreviewProduct.segmento)}</strong>
-                        </div>
-                        <div className="flex justify-between">
-                          <div className="text-slate-400 font-bold uppercase text-[7.5px]">Tamanho:</div>
-                          <strong className="text-slate-800 font-bold uppercase">{labelPreviewProduct.tamanho || 'Médio (M)'}</strong>
-                        </div>
-                        <div className="flex justify-between">
-                          <div className="text-slate-400 font-bold uppercase text-[7.5px]">Peso ou Medida:</div>
-                          <strong className="text-slate-800 font-bold uppercase">
-                            {(() => {
-                              const wVal = labelPreviewProduct.salesMerchandiseQty !== undefined && labelPreviewProduct.salesMerchandiseQty !== null && Number(labelPreviewProduct.salesMerchandiseQty) !== 0
-                                ? Number(labelPreviewProduct.salesMerchandiseQty)
-                                : (labelPreviewProduct.weightPerUnit !== undefined && labelPreviewProduct.weightPerUnit !== null && Number(labelPreviewProduct.weightPerUnit) !== 0
-                                  ? Number(labelPreviewProduct.weightPerUnit)
-                                  : (labelPreviewProduct.peso !== undefined && labelPreviewProduct.peso !== null && Number(labelPreviewProduct.peso) !== 0 ? Number(labelPreviewProduct.peso) : (labelPreviewProduct.quantity || 1)));
-                              const u = labelPreviewProduct.unit || 'un';
-                              return `${wVal} ${formatUnitLabel(wVal, u)}`.toUpperCase();
-                            })()}
+                      {/* Tech Specifications (lado a lado, sem span usando label do curso) */}
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5 text-[8px] bg-slate-50 p-2.5 rounded-lg border border-slate-100 font-sans font-medium text-slate-600">
+                        <div>
+                          <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 font-bold uppercase text-[7.5px]">Código FL: </label>
+                          <strong className="text-indigo-600 font-bold font-mono text-[8px]">
+                            {obterCodigoFLProduto(labelPreviewProduct)}
                           </strong>
                         </div>
-                        <div className="flex justify-between">
-                          <div className="text-slate-400 font-bold uppercase text-[7.5px]">Data Emissão:</div>
-                          <strong className="text-slate-800 font-bold">{new Date().toLocaleDateString('pt-BR')}</strong>
+                        <div>
+                          <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 font-bold uppercase text-[7.5px]">Categoria: </label>
+                          <strong className="text-slate-800 font-bold uppercase">
+                            {formatCategoryDisplay(labelPreviewProduct.segmento)}
+                          </strong>
                         </div>
+                        <div>
+                          <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 font-bold uppercase text-[7.5px]">Tamanho: </label>
+                          <strong className="text-slate-800 font-bold uppercase">
+                            {labelPreviewProduct.tamanho || 'Médio (M)'}
+                          </strong>
+                        </div>
+                        {(() => {
+                          const wVal = labelPreviewProduct.salesMerchandiseQty !== undefined && labelPreviewProduct.salesMerchandiseQty !== null && Number(labelPreviewProduct.salesMerchandiseQty) !== 0
+                            ? Number(labelPreviewProduct.salesMerchandiseQty)
+                            : (labelPreviewProduct.weightPerUnit !== undefined && labelPreviewProduct.weightPerUnit !== null && Number(labelPreviewProduct.weightPerUnit) !== 0
+                              ? Number(labelPreviewProduct.weightPerUnit)
+                              : (labelPreviewProduct.peso !== undefined && labelPreviewProduct.peso !== null && Number(labelPreviewProduct.peso) !== 0 ? Number(labelPreviewProduct.peso) : (labelPreviewProduct.quantity || 1)));
+                          const u = labelPreviewProduct.unit || 'unit';
+                          return (
+                            <div>
+                              <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 font-bold uppercase text-[7.5px]">
+                                {obterLabelMercadoriaVenda(wVal, true)}:{' '}
+                              </label>
+                              <strong className="text-slate-800 font-bold uppercase">
+                                {`${wVal} ${formatUnitLabel(wVal, u)}`.toUpperCase()}
+                              </strong>
+                            </div>
+                          );
+                        })()}
+                        <div>
+                          <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 font-bold uppercase text-[7.5px]">Data Emissão: </label>
+                          <strong className="text-slate-800 font-bold">
+                            {new Date().toLocaleDateString('pt-BR')}
+                          </strong>
+                        </div>
+                        {(() => {
+                          const dadosArmEtq = obterDadosArmazenagemParaEtiqueta(labelPreviewProduct);
+                          const prodNum = parseFloat(String(dadosArmEtq.quantidadeProduzida || '1').replace(',', '.')) || 1;
+                          return (
+                            <>
+                              {dadosArmEtq.refrigeracao && (
+                                <div data-curso-termo={traduzirTermoCurso('value')}>
+                                  <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 font-bold uppercase text-[7.5px]">Refrigeração: </label>
+                                  <strong className="text-sky-700 font-bold font-mono tabular-nums">
+                                    {dadosArmEtq.refrigeracao}
+                                  </strong>
+                                </div>
+                              )}
+                              {dadosArmEtq.tipoNegociacao && (
+                                <div data-curso-termo={traduzirTermoCurso('type')}>
+                                  <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 font-bold uppercase text-[7.5px]">Tipo de negociação: </label>
+                                  <strong className="text-slate-800 font-bold uppercase">
+                                    {dadosArmEtq.tipoNegociacao}
+                                  </strong>
+                                </div>
+                              )}
+                              {dadosArmEtq.quantidadeProduzida && (
+                                <div data-curso-termo={traduzirTermoCurso('length')}>
+                                  <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 font-bold uppercase text-[7.5px]">
+                                    {prodNum > 1 ? 'Quantidades produzidas: ' : 'Quantidade produzida: '}
+                                  </label>
+                                  <strong className="text-slate-800 font-bold font-mono tabular-nums uppercase">
+                                    {dadosArmEtq.quantidadeProduzida}
+                                  </strong>
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
 
                       {/* Code Barcodes Block */}
@@ -6857,61 +7311,86 @@ Unidade: ${newItem.unit}`
                         doc.text(labelPreviewProduct.name.toUpperCase(), 40, 22, { align: 'center' });
 
                         // Metadata Table: Category, Size, Weight
-                        doc.setFontSize(7);
+                        doc.setFontSize(6.5);
                         doc.setFont('helvetica', 'bold');
-                        doc.text("CATEGORIA:", 10, 30);
+                        doc.text("CATEGORIA:", 7, 28);
                         doc.setFont('helvetica', 'normal');
-                        doc.text(formatCategoryDisplay(labelPreviewProduct.segmento).toUpperCase(), 32, 30);
+                        doc.text(formatCategoryDisplay(labelPreviewProduct.segmento).toUpperCase(), 73, 28, { align: 'right' });
 
                         doc.setFont('helvetica', 'bold');
-                        doc.text("TAMANHO:", 10, 35);
+                        doc.text("TAMANHO:", 7, 32);
                         doc.setFont('helvetica', 'normal');
-                        doc.text(labelPreviewProduct.tamanho || 'MÉDIO (M)', 32, 35);
+                        doc.text(labelPreviewProduct.tamanho || 'MÉDIO (M)', 73, 32, { align: 'right' });
 
-                        doc.setFont('helvetica', 'bold');
-                        doc.text("PESO/MEDIDA:", 10, 40);
-                        doc.setFont('helvetica', 'normal');
                         const wValPdf = labelPreviewProduct.salesMerchandiseQty !== undefined && labelPreviewProduct.salesMerchandiseQty !== null && Number(labelPreviewProduct.salesMerchandiseQty) !== 0
                           ? Number(labelPreviewProduct.salesMerchandiseQty)
                           : (labelPreviewProduct.weightPerUnit !== undefined && labelPreviewProduct.weightPerUnit !== null && Number(labelPreviewProduct.weightPerUnit) !== 0
                             ? Number(labelPreviewProduct.weightPerUnit)
                             : (labelPreviewProduct.peso !== undefined && labelPreviewProduct.peso !== null && Number(labelPreviewProduct.peso) !== 0 ? Number(labelPreviewProduct.peso) : (labelPreviewProduct.quantity || 1)));
-                        const uPdf = labelPreviewProduct.unit || 'un';
+                        const uPdf = labelPreviewProduct.unit || 'unit';
+                        doc.setFont('helvetica', 'bold');
+                        doc.text(`${obterLabelMercadoriaVenda(wValPdf, true)}:`, 7, 36);
+                        doc.setFont('helvetica', 'normal');
                         const wText = `${wValPdf} ${formatUnitLabel(wValPdf, uPdf)}`.toUpperCase();
-                        doc.text(wText, 32, 40);
+                        doc.text(wText, 73, 36, { align: 'right' });
 
                         doc.setFont('helvetica', 'bold');
-                        doc.text("EMISSÃO:", 10, 44);
+                        doc.text("EMISSÃO:", 7, 40);
                         doc.setFont('helvetica', 'normal');
-                        doc.text(new Date().toLocaleDateString('pt-BR'), 32, 44);
+                        doc.text(new Date().toLocaleDateString('pt-BR'), 73, 40, { align: 'right' });
 
                         doc.setFont('helvetica', 'bold');
-                        doc.text("CÓDIGO FL:", 10, 48);
+                        doc.text("CÓDIGO FL:", 7, 44);
                         doc.setFont('helvetica', 'normal');
-                        doc.text(obterCodigoFLProduto(labelPreviewProduct), 32, 48);
+                        doc.text(obterCodigoFLProduto(labelPreviewProduct), 73, 44, { align: 'right' });
 
-                        doc.line(5, 51, 75, 51);
+                        const dadosArmPdf = obterDadosArmazenagemParaEtiqueta(labelPreviewProduct);
+                        let pdfY = 48;
+                        if (dadosArmPdf.refrigeracao) {
+                          doc.setFont('helvetica', 'bold');
+                          doc.text("REFRIGERAÇÃO:", 7, pdfY);
+                          doc.setFont('helvetica', 'normal');
+                          doc.text(dadosArmPdf.refrigeracao, 73, pdfY, { align: 'right' });
+                          pdfY += 4;
+                        }
+                        if (dadosArmPdf.tipoNegociacao) {
+                          doc.setFont('helvetica', 'bold');
+                          doc.text("TIPO DE NEGOCIAÇÃO:", 7, pdfY);
+                          doc.setFont('helvetica', 'normal');
+                          doc.text(dadosArmPdf.tipoNegociacao.toUpperCase(), 73, pdfY, { align: 'right' });
+                          pdfY += 4;
+                        }
+                        if (dadosArmPdf.quantidadeProduzida) {
+                          const prodNumPdf = parseFloat(String(dadosArmPdf.quantidadeProduzida).replace(',', '.')) || 1;
+                          doc.setFont('helvetica', 'bold');
+                          doc.text(prodNumPdf > 1 ? "QUANTIDADES PRODUZIDAS:" : "QUANTIDADE PRODUZIDA:", 7, pdfY);
+                          doc.setFont('helvetica', 'normal');
+                          doc.text(dadosArmPdf.quantidadeProduzida.toUpperCase(), 73, pdfY, { align: 'right' });
+                          pdfY += 4;
+                        }
+
+                        doc.line(5, pdfY, 75, pdfY);
 
                         // Barcode & QR Code representation
                         if (labelPreviewProduct.codigoBarras) {
                           doc.setFont('helvetica', 'bold');
                           doc.setFontSize(6);
-                          doc.text(`GTIN: ${labelPreviewProduct.codigoBarras}`, 40, 56, { align: 'center' });
+                          doc.text(`GTIN: ${labelPreviewProduct.codigoBarras}`, 40, pdfY + 4, { align: 'center' });
                           
                           // Draw simulated barcode stripes
                           doc.setFillColor(0, 0, 0);
                           let x = 15;
-                          const stripes = [2, 1, 3, 1, 2, 1, 3, 2, 1, 4, 1, 2, 3, 1, 2, 1, 3, 2, 1, 1, 2, 1, 3];
+                          const stripes = [2, 1, 3, 1, 2, 4, 1, 3, 2, 1, 2, 3, 1, 4, 1, 2, 3, 1, 2, 1, 3, 2, 1];
                           stripes.forEach((w, i) => {
                             if (i % 2 === 0) {
-                              doc.rect(x, 59, w * 1.5, 8, 'F');
+                              doc.rect(x, pdfY + 6, w * 1.5, 7, 'F');
                             }
                             x += w * 1.5;
                           });
                         } else {
                           doc.setFont('helvetica', 'italic');
                           doc.setFontSize(7);
-                          doc.text("(Sem Código de Barras cadastrado)", 40, 60, { align: 'center' });
+                          doc.text("(Sem Código de Barras cadastrado)", 40, pdfY + 7, { align: 'center' });
                         }
 
 
@@ -7832,7 +8311,7 @@ Unidade: ${newItem.unit}`
                                       <strong className="text-slate-800">{formatCategoryDisplay(item.segmento)}</strong>
                                     </div>
                                     <div>
-                                      <p className="text-[8px] text-slate-400 font-bold">Quantidade</p>
+                                      <p className="text-[8px] text-slate-400 font-bold">{obterLabelQuantidade(item.quantity || 0)}</p>
                                       <strong className="text-slate-800">{item.quantity}</strong>
                                     </div>
                                     <div>
@@ -7853,7 +8332,7 @@ Unidade: ${newItem.unit}`
                                     ) : null}
                                     {(item.weightPerUnit && item.weightPerUnit > 0) ? (
                                       <div>
-                                        <p className="text-[8px] text-slate-400 font-bold">Peso ou Medida</p>
+                                        <p className="text-[8px] text-slate-400 font-bold">{obterLabelMercadoriaVenda(item.weightPerUnit)}</p>
                                         <strong className="text-slate-800">{formatarMercadoria(item.weightPerUnit, item.unit || 'unit')}</strong>
                                       </div>
                                     ) : null}
@@ -8241,11 +8720,14 @@ Unidade: ${newItem.unit}`
                               </p>
                               
                               <div className="pl-2 space-y-0.5 text-[8px] font-bold text-slate-500 uppercase leading-relaxed">
-                                <p>QUANTIDADE: <strong className="text-slate-950 font-black">{item.quantity}</strong></p>
+                                <p>{obterLabelQuantidade(item.quantity || 0, true)}: <strong className="text-slate-950 font-black">{item.quantity}</strong></p>
                                 {(() => {
-                                  const displayPesoMedida = item.comercializacao || formatarMercadoria(item.weightPerUnit || 0, item.unit || 'unit');
+                                  const wQty = item.weightPerUnit || 0;
+                                  const displayPesoMedida = item.comercializacao || formatarMercadoria(wQty, item.unit || 'unit');
+                                  const parsedNum = parseFloat(String(displayPesoMedida || wQty).replace(',', '.'));
+                                  const labelNum = Number.isFinite(parsedNum) ? parsedNum : wQty;
                                   return displayPesoMedida ? (
-                                    <p>PESO/MEDIDA: <strong className="text-slate-950 font-black">{displayPesoMedida.toUpperCase()}</strong></p>
+                                    <p>{obterLabelMercadoriaVenda(labelNum, true)}: <strong className="text-slate-950 font-black">{displayPesoMedida.toUpperCase()}</strong></p>
                                   ) : null;
                                 })()}
                                 {item.tamanho && (
@@ -8370,925 +8852,494 @@ Unidade: ${newItem.unit}`
       ) : activeTab === 'armazenagem' ? (
         <div id="armazenagem-tab-panel" className="space-y-8 animate-fade-in pb-16">
           
-          {/* Banner de Controle Vision AI v2 */}
-          <div className="bg-slate-900 text-white rounded-[32px] p-6 border border-slate-800 shadow-xl flex flex-col md:flex-row justify-between items-center gap-6">
-            <div className="flex items-start md:items-center gap-4 text-left">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20 shrink-0">
-                <Cpu size={26} className="animate-pulse" />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[9px] bg-emerald-500/20 text-emerald-400 font-extrabold px-2 py-0.5 rounded tracking-widest uppercase font-mono">
-                    Multimodal Intelligence v2
-                  </span>
-                  <span className="text-[9px] bg-slate-800 text-slate-400 font-mono font-bold px-1.5 py-0.5 rounded uppercase">
-                    Core Local
-                  </span>
-                </div>
-                <h2 className="text-base md:text-lg font-black text-white uppercase tracking-tight mt-1.5">
-                  Painel de Sensores Vision AI Integrado
-                </h2>
-                <p className="text-xs text-slate-400 font-medium max-w-2xl leading-relaxed mt-0.5">
-                  Conecte balanças, audite fardos por detecção de imagens, faça OCR inteligente de lote e validade, e capture evidências de rastreabilidade local.
-                </p>
-              </div>
-            </div>
-            
-            <button
-              type="button"
-              onClick={() => {
-                setShowVisionAIModal(true);
-              }}
-              className="w-full md:w-auto shrink-0 px-6 py-4 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-slate-950 font-black text-xs uppercase tracking-widest rounded-2xl transition-all shadow-lg shadow-emerald-500/15 flex items-center justify-center gap-2.5 border-0 cursor-pointer"
-            >
-              <Camera size={14} /> Abrir Vision AI
-            </button>
-          </div>
+          {/* LEITORES IA — PRIMEIRO BLOCO DA ARMAZENAGEM (MENU SEM ABAS) */}
+          <ArmazenagemLeitoresIA
+            products={products}
+            productsSmartMetadata={productsSmartMetadata}
+            selectedProductId={selectedTraceProductId || null}
+            onSelectProduct={(pId) => selectProductForTraceability(pId)}
+            onSaveMetadata={(prodId, updatedData) => {
+              const updatedMetadata = {
+                ...productsSmartMetadata,
+                [prodId]: {
+                  ...productsSmartMetadata[prodId],
+                  ...updatedData,
+                  createdAt: productsSmartMetadata[prodId]?.createdAt || new Date().toISOString()
+                }
+              };
+              setProductsSmartMetadata(updatedMetadata);
+              localStorage.setItem('feiralivre_products_smart_metadata', JSON.stringify(updatedMetadata));
+            }}
+            onUpdateProductWeight={(prodId, weight) => {
+              const updatedProducts = products.map((p) => {
+                if (p.id === prodId) {
+                  return {
+                    ...p,
+                    weightPerUnit: weight
+                  };
+                }
+                return p;
+              });
+              setProducts(updatedProducts);
+              localStorage.setItem('feiralivre_products', JSON.stringify(updatedProducts));
+            }}
+          />
 
-          {/* 1. Métricas Bento-Style */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                <Archive size={20} />
-              </div>
-              <div>
-                <span className="text-[10px] text-slate-400 font-extrabold uppercase tracking-wider block">Produtos Monitorados</span>
-                <span className="text-xl font-black text-slate-800">{products.length} itens</span>
-              </div>
-            </div>
-
-            <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                <Cpu size={20} />
-              </div>
-              <div>
-                <span className="text-[10px] text-slate-400 font-extrabold uppercase tracking-wider block">Leitores de Entrada</span>
-                <span className="text-xl font-black text-slate-800">4 Câmeras</span>
-              </div>
-            </div>
-
-            <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                <Scale size={20} />
-              </div>
-              <div>
-                <span className="text-[10px] text-slate-400 font-extrabold uppercase tracking-wider block">Balança Integrada</span>
-                <span className="text-xl font-black text-slate-800">USB / Bluetooth</span>
-              </div>
-            </div>
-
-            <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                <AlertTriangle size={20} />
-              </div>
-              <div>
-                <span className="text-[10px] text-slate-400 font-extrabold uppercase tracking-wider block">Alertas de Controle</span>
-                <span className="text-xl font-black text-slate-800">
-                  {Object.values(productsSmartMetadata).filter((m: any) => m.situacao === 'Quarentena' || m.situacao === 'Descartado').length} Alertas
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Conteúdo Principal Dividido em Colunas */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            
-            {/* COLUNA ESQUERDA: LISTA DE PRODUTOS */}
-            <div className="lg:col-span-5 space-y-6">
-              <div className="bg-white p-6 rounded-[32px] border border-slate-100 shadow-sm space-y-6">
-                <div className="flex justify-between items-center">
-                  <div>
-                    <h3 className="text-lg font-black text-slate-800">Produtos no Estoque</h3>
-                    <p className="text-[11px] text-slate-400 font-medium">Selecione para ver a ficha ou pesar</p>
-                  </div>
-                  <span className="bg-emerald-50 text-emerald-700 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider">
-                    {products.length} itens salvos
-                  </span>
-                </div>
-
-                {/* Filtros Internos */}
-                <div className="space-y-3">
-                  <div className="relative">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      placeholder="Pesquisar produto no estoque..."
-                      value={traceabilityFilterSearch}
-                      onChange={(e) => setTraceabilityFilterSearch(e.target.value)}
-                      className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <select
-                        value={traceabilityFilterStatus}
-                        onChange={(e) => setTraceabilityFilterStatus(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-[10px] font-bold text-slate-600 focus:outline-none"
-                      >
-                        <option value="">TODAS AS SITUAÇÕES</option>
-                        <option value="Aprovado">🟢 Aprovado</option>
-                        <option value="Em Análise">🟡 Em Análise</option>
-                        <option value="Quarentena">🟠 Quarentena</option>
-                        <option value="Descartado">🔴 Descartado</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <select
-                        value={traceabilityFilterCategory}
-                        onChange={(e) => setTraceabilityFilterCategory(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-[10px] font-bold text-slate-600 focus:outline-none"
-                      >
-                        <option value="">TODAS AS CATEGORIAS (01 a 32)</option>
-                        {SEGM_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>{opt}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Lista de Cards de Produto */}
-                <div className="space-y-3 max-h-[580px] overflow-y-auto pr-2 scrollbar-thin">
-                  {products
-                    .filter(p => {
-                      const meta = productsSmartMetadata[p.id] || {};
-                      const matchesSearch = p.name.toLowerCase().includes(traceabilityFilterSearch.toLowerCase()) || 
-                                           (meta.marca && meta.marca.toLowerCase().includes(traceabilityFilterSearch.toLowerCase())) ||
-                                           (meta.codigoGS1 && meta.codigoGS1.includes(traceabilityFilterSearch));
-                      const matchesStatus = traceabilityFilterStatus ? meta.situacao === traceabilityFilterStatus : true;
-                      const matchesCategory = traceabilityFilterCategory ? meta.categoria === traceabilityFilterCategory : true;
-                      return matchesSearch && matchesStatus && matchesCategory;
-                    })
-                    .map(p => {
-                      const meta = productsSmartMetadata[p.id] || {};
-                      const isSelected = selectedTraceProductId === p.id;
-                      
-                      // Definir cor da situação do lote
-                      const situacaoColors = {
-                        'Aprovado': 'bg-emerald-50 text-emerald-700 border-emerald-100',
-                        'Em Análise': 'bg-amber-50 text-amber-700 border-amber-100',
-                        'Quarentena': 'bg-orange-50 text-orange-700 border-orange-100',
-                        'Descartado': 'bg-rose-50 text-rose-700 border-rose-100'
-                      };
-                      const currentSituacao = meta.situacao || 'Aprovado';
-                      
-                      return (
-                        <div
-                          key={p.id}
-                          className={cn(
-                            "p-4 rounded-2xl border transition-all cursor-pointer relative",
-                            isSelected 
-                              ? "bg-emerald-50 border-emerald-500/30 ring-1 ring-emerald-500/20" 
-                              : "bg-slate-50 hover:bg-slate-50 border-slate-100 hover:border-slate-200"
-                          )}
-                          onClick={() => selectProductForTraceability(p.id)}
-                        >
-                          <div className="flex gap-3.5 items-start">
-                            {/* Thumbnail da Foto Principal */}
-                            <div className="relative shrink-0">
-                              {meta.fotoPrincipal ? (
-                                <img
-                                  src={meta.fotoPrincipal}
-                                  alt={p.name}
-                                  className="w-14 h-14 rounded-xl object-cover border border-slate-200"
-                                  referrerPolicy="no-referrer"
-                                />
-                              ) : (
-                                <div className="w-14 h-14 rounded-xl bg-slate-200 text-slate-500 flex flex-col items-center justify-center border border-slate-200">
-                                  <Image size={16} />
-                                  <span className="text-[8px] font-black uppercase mt-1">Sem Foto</span>
-                                </div>
-                              )}
-                              
-                              {/* Badge de situação pequena flutuante */}
-                              <span className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full border border-white flex items-center justify-center shadow-sm" style={{
-                                backgroundColor: currentSituacao === 'Aprovado' ? '#10b981' : currentSituacao === 'Em Análise' ? '#f59e0b' : currentSituacao === 'Quarentena' ? '#f97316' : '#ef4444'
-                              }} />
-                            </div>
-
-                            {/* Informações Textuais */}
-                            <div className="flex-1 min-w-0 space-y-1">
-                              <div className="flex justify-between items-start gap-1">
-                                <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                  <h4 className="text-xs font-black text-slate-800 truncate uppercase tracking-tight">{p.name}</h4>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveEtiquetaDrawerProduct({ ...p, ...meta });
-                                    }}
-                                    className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-wider shadow-sm active:scale-95 transition-all flex items-center gap-1 border-0 cursor-pointer"
-                                    title="Abrir dados salvos da Etiqueta"
-                                  >
-                                    <span className="w-1.5 h-1.5 rounded-full bg-white inline-block"></span>
-                                    <span>Ver Etiqueta</span>
-                                  </button>
-                                </div>
-                                <span className={cn("text-[8px] font-extrabold uppercase px-1.5 py-0.5 rounded border tracking-wider shrink-0", situacaoColors[currentSituacao])}>
-                                  {currentSituacao}
-                                </span>
-                              </div>
-                              
-                              <p className="text-[9px] text-slate-400 font-bold uppercase truncate">
-                                {meta.marca ? `Marca: ${meta.marca}` : 'Marca não definida'} • {p.unit.toUpperCase()}
-                              </p>
-                              
-                              <div className="flex items-center gap-1.5 pt-0.5 text-[9px] font-extrabold text-slate-500">
-                                <span className="bg-slate-200/60 px-1.5 py-0.5 rounded text-slate-700">Ref: {meta.codigoInterno || `SKU-${p.id.substring(0, 5).toUpperCase()}`}</span>
-                                {meta.lote && <span className="bg-indigo-50 px-1.5 py-0.5 rounded text-indigo-700 border border-indigo-100">Lote: {meta.lote}</span>}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Seção Balança - Leitor de Peso por Produto */}
-                          <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center gap-1.5">
-                              <Scale size={13} className="text-slate-400 shrink-0" />
-                              <div className="text-left">
-                                <span className="text-[7.5px] text-slate-400 font-extrabold uppercase block leading-none">Balança - Leitor de Peso</span>
-                                <span className="text-xs font-mono font-black text-slate-400">
-                                  0.000 kg
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Seletor de Câmeras/Conectores e Leitor */}
-                            <div className="flex items-center gap-1">
-                              <select
-                                value={isSelected && activeReaderType === 'balanca' ? scaleSourceMethod : 'ocr'}
-                                onChange={(e) => {
-                                  selectProductForTraceability(p.id);
-                                  setScaleSourceMethod(e.target.value as any);
-                                }}
-                                className="bg-slate-100 border border-slate-200 rounded-lg p-1 text-[9px] font-black text-slate-600 focus:outline-none"
-                              >
-                                <option value="ocr">📷 Câmera (OCR Display)</option>
-                                <option value="bluetooth">📶 Bluetooth Smart</option>
-                                <option value="usb">🔌 USB Conectado</option>
-                                <option value="serial">📠 Serial RS232</option>
-                                <option value="photo">🖼️ Foto Balança</option>
-                                <option value="manual">⌨️ Manual</option>
-                              </select>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  selectProductForTraceability(p.id);
-                                  const method = isSelected && activeReaderType === 'balanca' ? scaleSourceMethod : 'ocr';
-                                  
-                                  // Trigger scale reading
-                                  setSelectedTraceProductId(p.id);
-                                  setScaleSourceMethod(method);
-                                  setActiveReaderType('balanca');
-                                  setIsReaderActive(true);
-                                  setIsSimulatingRead(true);
-
-                                  // Simular leitura com timeout
-                                  setTimeout(() => {
-                                    const finalWeightClamped = 0;
-                                    
-                                    setCapturedWeightValue(0);
-                                    setTraceFormPeso(0);
-                                    setIsSimulatingRead(false);
-                                    
-                                    // Guardar automaticamente
-                                    const updatedMetadata = {
-                                      ...productsSmartMetadata,
-                                      [p.id]: {
-                                        ...(productsSmartMetadata[p.id] || {}),
-                                        id: p.id,
-                                        productName: p.name,
-                                        peso: finalWeightClamped,
-                                        marca: productsSmartMetadata[p.id]?.marca || '',
-                                        categoria: productsSmartMetadata[p.id]?.categoria || p.segmento || 'Frutas Frescas',
-                                        situacao: productsSmartMetadata[p.id]?.situacao || 'Aprovado'
-                                      }
-                                    };
-                                    setProductsSmartMetadata(updatedMetadata);
-                                    localStorage.setItem('feiralivre_products_smart_metadata', JSON.stringify(updatedMetadata));
-
-                                    // Atualiza lista principal
-                                    const updatedProds = products.map(item => {
-                                      if (item.id === p.id) {
-                                        return { ...item, weightPerUnit: finalWeightClamped };
-                                      }
-                                      return item;
-                                    });
-                                    setProducts(updatedProds);
-                                    localStorage.setItem('feiralivre_products', JSON.stringify(updatedProds));
-
-                                    // Show Toast
-                                    setShowSuccessToast(true);
-                                    setTimeout(() => setShowSuccessToast(false), 3000);
-                                  }, 2000);
-                                }}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[9px] uppercase tracking-wider px-2 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer border-0"
-                              >
-                                <Scale size={10} /> Ler Peso
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  
-                  {products.length === 0 && (
-                    <div className="p-8 text-center bg-slate-50 border border-dashed border-slate-200 rounded-3xl space-y-3">
-                      <Package size={28} className="text-slate-300 mx-auto" />
-                      <div>
-                        <h4 className="text-xs font-black text-slate-700 uppercase">Nenhum produto no estoque</h4>
-                        <p className="text-[10px] text-slate-400 font-medium">Por favor, cadastre produtos na aba de "Produto" para gerenciar sua armazenagem.</p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* COLUNA DIREITA: CONSOLE SMART READER E FICHA COMPLETA */}
-            <div className="lg:col-span-7 space-y-6">
-              
-              {!selectedTraceProductId ? (
-                <div className="bg-white p-12 rounded-[32px] border border-slate-100 shadow-sm text-center space-y-4 flex flex-col items-center justify-center min-h-[500px]">
-                  <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center text-slate-400">
-                    <Archive size={32} />
-                  </div>
-                  <div className="max-w-sm space-y-1">
-                    <h3 className="text-base font-black text-slate-800 uppercase tracking-tight">Ficha & Leitor Inteligente</h3>
-                    <p className="text-xs text-slate-400 font-medium leading-relaxed">
-                      Selecione um produto da lista de estoque para realizar leituras inteligentes por câmera OCR, balança automatizada, leitura de lote 2D ou gerenciar a ficha técnica completa de rastreabilidade.
+          {/* BARRA DE TRAVA DE PRODUTO ÚNICO (CÓDIGO DO CURSO) */}
+          <div
+            className={`rounded-2xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+              produtoAtivoArmazenagem
+                ? 'bg-indigo-50 border-indigo-200'
+                : 'bg-amber-50 border-amber-200'
+            }`}
+            data-curso-termo={`${traduzirTermoCurso('useState')} / ${traduzirTermoCurso('find()')}`}
+          >
+            <div className="flex items-start gap-2.5">
+              <Lock
+                size={18}
+                className={
+                  produtoAtivoArmazenagem
+                    ? 'text-indigo-600 shrink-0 mt-0.5'
+                    : 'text-amber-600 shrink-0 mt-0.5'
+                }
+              />
+              <div className="text-xs">
+                {produtoAtivoArmazenagem ? (
+                  <>
+                    <strong className="text-indigo-950 block">
+                      Produto único travado nos 4 blocos e na etiqueta: {produtoAtivoArmazenagem.name} ({obterCodigoFLProduto(produtoAtivoArmazenagem)})
+                    </strong>
+                    <p className="text-indigo-800">
+                      Somente este produto pode ser inserido nos outros campos agora. Para adicionar outro produto, salve a etiqueta no final ou clique ao lado.
                     </p>
-                  </div>
-                </div>
+                  </>
+                ) : (
+                  <>
+                    <strong className="text-amber-950 block">
+                      Campos livres bloqueados sem produto
+                    </strong>
+                    <p className="text-amber-900">
+                      Escolha 1 produto salvo em Estoque armazenado para liberar os campos. Cada etiqueta/manufatura salva registra apenas 1 produto.
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {produtoAtivoArmazenagem && (
+              <button
+                type="button"
+                onClick={limparCicloProdutoArmazenagem}
+                className="bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-black text-xs rounded-xl px-3.5 py-2 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Plus size={14} />
+                Adicionar outro produto
+              </button>
+            )}
+          </div>
+
+          {/* COLUNAS DE CONTROLE DA ARMAZENAGEM */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+
+            {/* ESTOQUE ARMAZENADO */}
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
+              <h3 className="font-black text-slate-800 text-lg">
+                📦 Estoque armazenado
+              </h3>
+
+              <p className="text-xs text-slate-500">
+                Produtos em armazenamento e grandes quantidades para negociação.
+              </p>
+
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">
+                  Produto salvo (Produto e Etiqueta)
+                </label>
+                <select
+                  value={produtoAtivoArmazenagemId}
+                  disabled={Boolean(produtoAtivoArmazenagemId)}
+                  onChange={(e) => selecionarProdutoUnicoArmazenagem(e.target.value)}
+                  className={`w-full border rounded-xl p-2.5 text-xs font-bold ${
+                    produtoAtivoArmazenagemId
+                      ? 'border-indigo-200 bg-indigo-50 text-indigo-900 cursor-not-allowed'
+                      : 'border-slate-200 bg-slate-50 text-slate-800 cursor-pointer'
+                  }`}
+                >
+                  <option value="">-- Selecionar 1 produto salvo --</option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({obterCodigoFLProduto(p)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {produtoAtivoArmazenagem ? (
+                <ArmazenagemProdutoEtiqueta
+                  produto={produtoAtivoArmazenagem}
+                  metadata={productsSmartMetadata[produtoAtivoArmazenagem.id]}
+                  codigoFL={obterCodigoFLProduto(produtoAtivoArmazenagem)}
+                  formatUnitLabel={formatUnitLabel}
+                  formatCategoryDisplay={formatCategoryDisplay}
+                  nfEmitenteDoc={nfEmitenteDoc}
+                  nfEmitenteDocTipo={nfEmitenteDocTipo}
+                  nfEmitenteNome={nfEmitenteNome}
+                />
               ) : (
-                <div className="space-y-6">
-                  
-                  {/* CONSOLE DE LEITOR INTELIGENTE */}
-                  <div className="bg-white p-6 rounded-[32px] border border-slate-100 shadow-sm space-y-6">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <span className="text-[8px] text-emerald-600 font-extrabold uppercase tracking-widest block">Módulo Inteligente</span>
-                        <h3 className="text-base font-black text-slate-800 uppercase">Leitor Integrado de Entrada</h3>
-                      </div>
-                      
-                      {/* Método de leitura selecionado */}
-                      <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveReaderType('ocr');
-                            setIsReaderActive(false);
-                          }}
-                          className={cn(
-                            "px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all border-0",
-                            activeReaderType === 'ocr' || activeReaderType === null
-                              ? "bg-white text-slate-800 shadow-sm" 
-                              : "text-slate-500 hover:text-slate-700"
-                          )}
-                        >
-                          📷 OCR Texto
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveReaderType('balanca');
-                            setIsReaderActive(false);
-                          }}
-                          className={cn(
-                            "px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all border-0",
-                            activeReaderType === 'balanca' 
-                              ? "bg-white text-slate-800 shadow-sm" 
-                              : "text-slate-500 hover:text-slate-700"
-                          )}
-                        >
-                          ⚖️ Balança
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveReaderType('etiqueta');
-                            setIsReaderActive(false);
-                          }}
-                          className={cn(
-                            "px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all border-0",
-                            activeReaderType === 'etiqueta' 
-                              ? "bg-white text-slate-800 shadow-sm" 
-                              : "text-slate-500 hover:text-slate-700"
-                          )}
-                        >
-                          🏷️ Etiqueta 2D
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveReaderType('foto');
-                            setIsReaderActive(false);
-                          }}
-                          className={cn(
-                            "px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all border-0",
-                            activeReaderType === 'foto' 
-                              ? "bg-white text-slate-800 shadow-sm" 
-                              : "text-slate-500 hover:text-slate-700"
-                          )}
-                        >
-                          🖼️ Foto ID
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* INTERAÇÃO DA CÂMERA SIMULADA */}
-                    <div className="bg-slate-900 rounded-3xl p-5 border border-slate-850 relative overflow-hidden text-center min-h-[220px] flex flex-col justify-between">
-                      {/* Elementos de Câmera de Fundo */}
-                      <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px]" />
-                      
-                      {/* Laser scanner vertical */}
-                      {isReaderActive && (
-                        <motion.div
-                          animate={{ y: [0, 180, 0] }}
-                          transition={{ repeat: Infinity, duration: 2.5, ease: "easeInOut" }}
-                          className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_#34d399] z-20 pointer-events-none"
-                        />
-                      )}
-
-                      {/* Top status overlay */}
-                      <div className="z-10 flex justify-between items-center text-white text-[8px] font-mono tracking-widest uppercase">
-                        <div className="flex items-center gap-1.5">
-                          <span className={cn("w-2 h-2 rounded-full", isReaderActive ? "bg-emerald-500 animate-pulse" : "bg-red-500")} />
-                          <span>{isReaderActive ? "STREAM_ACTIVE" : "CAM_STANDBY"}</span>
-                        </div>
-                        <div className="text-slate-400">
-                          {activeReaderType === 'ocr' || activeReaderType === null ? "MODO: OCR RECONHECIMENTO" : 
-                           activeReaderType === 'balanca' ? "MODO: LEITOR DE BALANÇA" :
-                           activeReaderType === 'etiqueta' ? "MODO: ETIQUETA LOTE 2D" : "MODO: IDENTIFICAÇÃO VISUAL"}
-                        </div>
-                      </div>
-
-                      {/* Corpo do Feed / Simulação */}
-                      <div className="my-auto py-4 z-10 flex flex-col items-center justify-center space-y-3">
-                        {isSimulatingRead ? (
-                          <div className="space-y-3">
-                            <div className="w-10 h-10 border-4 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto" />
-                            <p className="text-xs font-bold text-emerald-400 font-mono tracking-wider animate-pulse">ANALISANDO DADOS COLETADOS...</p>
-                          </div>
-                        ) : !isReaderActive ? (
-                          <div className="space-y-2">
-                            <Camera size={36} className="text-slate-600 mx-auto block" />
-                            <div className="space-y-0.5">
-                              <h4 className="text-white text-xs font-black uppercase">Câmera desativada</h4>
-                              <p className="text-slate-500 text-[10px] max-w-xs mx-auto">Ative a câmera para simular a leitura do produto e atualizar a ficha técnica.</p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsReaderActive(true);
-                              }}
-                              className="mt-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10px] uppercase tracking-widest px-4 py-2 rounded-xl transition-all border-0 cursor-pointer"
-                            >
-                              Ativar Câmera
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="space-y-2 text-center w-full max-w-sm">
-                            {/* Alvos/Visores Virtuais */}
-                            <div className="border border-dashed border-emerald-500/30 w-44 h-24 rounded-lg mx-auto flex items-center justify-center relative bg-emerald-500/5">
-                              <div className="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-emerald-400" />
-                              <div className="absolute top-2 right-2 w-3 h-3 border-t-2 border-r-2 border-emerald-400" />
-                              <div className="absolute bottom-2 left-2 w-3 h-3 border-b-2 border-l-2 border-emerald-400" />
-                              <div className="absolute bottom-2 right-2 w-3 h-3 border-b-2 border-r-2 border-emerald-400" />
-                              
-                              {/* Texto do display da balança simulado */}
-                              {activeReaderType === 'balanca' ? (
-                                <div className="text-center font-mono space-y-0.5">
-                                  <span className="text-[7px] text-emerald-300 font-bold uppercase tracking-widest">DISPLAY BALANÇA</span>
-                                  <div className="text-xl font-black text-emerald-400 tracking-widest bg-slate-900 px-2.5 py-1 rounded">
-                                    {(capturedWeightValue || 1.250).toFixed(3)} <span className="text-[10px]">kg</span>
-                                  </div>
-                                </div>
-                              ) : activeReaderType === 'etiqueta' ? (
-                                <div className="space-y-1">
-                                  <QrCode size={24} className="text-emerald-400 mx-auto animate-pulse" />
-                                  <span className="text-[8px] text-emerald-300 font-bold block">DATAMATRIX / QR</span>
-                                </div>
-                              ) : activeReaderType === 'foto' ? (
-                                <div className="space-y-1">
-                                  <Image size={24} className="text-emerald-400 mx-auto" />
-                                  <span className="text-[8px] text-emerald-300 font-bold block">RECONHECIMENTO VISUAL</span>
-                                </div>
-                              ) : (
-                                <div className="space-y-1">
-                                  <Barcode size={24} className="text-emerald-400 mx-auto" />
-                                  <span className="text-[8px] text-emerald-300 font-bold block">OCR TEXT SCAN</span>
-                                </div>
-                              )}
-                            </div>
-
-                            <p className="text-slate-400 text-[10px]">Aponte a câmera para o produto ou rótulo</p>
-                            
-                            <div className="flex justify-center gap-2 pt-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setIsSimulatingRead(true);
-                                  setTimeout(() => {
-                                    setIsSimulatingRead(false);
-                                    
-                                    const product = products.find(p => p.id === selectedTraceProductId);
-                                    const pName = product ? product.name : 'Tomate';
-                                    
-                                    // Comportamento com base no modo selecionado
-                                    if (activeReaderType === 'ocr' || activeReaderType === null) {
-                                      setTraceFormMarca("Campo Verde Orgânicos");
-                                      setTraceFormCategoria(product?.segmento || "Legumes, Verduras, Ervas e Raízes.");
-                                      setTraceFormLote("L-OCR-" + Math.floor(Math.random() * 9000 + 1000));
-                                      setTraceFormValidade("2026-08-25");
-                                    } else if (activeReaderType === 'balanca') {
-                                      const baseWeight = product?.unit === 'kg' ? product.quantity : product?.weightPerUnit || 1.200;
-                                      const weight = Number((baseWeight + (Math.random() * 0.4 - 0.2)).toFixed(3));
-                                      setCapturedWeightValue(Math.max(0.010, weight));
-                                      setTraceFormPeso(Math.max(0.010, weight));
-                                    } else if (activeReaderType === 'etiqueta') {
-                                      setTraceFormCodigoGS1("789102" + Math.floor(Math.random() * 900000 + 100000));
-                                      setTraceFormLote("LOT-EAN-" + Math.floor(Math.random() * 900 + 100));
-                                      setTraceFormValidade("2026-09-15");
-                                      setTraceFormFornecedor("Hortícola Sol do Amanhã");
-                                      setTraceFormOrigem("Distribuidor CEAGESP SP");
-                                    } else if (activeReaderType === 'foto') {
-                                      setTraceFormMarca("Fazenda Vale Lindo");
-                                      setTraceFormCategoria(product?.segmento || "Frutas Frescas");
-                                      setTraceFormOrigem("Produtor Rural - Local");
-                                    }
-
-                                    // Show Toast
-                                    setShowSuccessToast(true);
-                                    setTimeout(() => setShowSuccessToast(false), 3000);
-                                  }, 2000);
-                                }}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10px] uppercase tracking-wider px-3.5 py-1.5 rounded-lg border-0 cursor-pointer"
-                              >
-                                Simular Leitura AI
-                              </button>
-                              
-                              <button
-                                type="button"
-                                onClick={() => setIsReaderActive(false)}
-                                className="bg-slate-800 hover:bg-slate-700 text-slate-300 font-extrabold text-[10px] uppercase tracking-wider px-3.5 py-1.5 rounded-lg border-0 cursor-pointer"
-                              >
-                                Desativar
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Bottom parameters */}
-                      <div className="z-10 flex justify-between text-slate-500 text-[7px] font-mono">
-                        <span>FPS: 30 • RES: 1080P</span>
-                        <span>ANTIGRAVITY SMART READING v2.5</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* FICHA DE CADASTRO E RASTREABILIDADE COMPLETA */}
-                  <div className="bg-white p-6 rounded-[32px] border border-slate-100 shadow-sm space-y-6">
-                    <div className="flex justify-between items-center border-b border-slate-100 pb-4">
-                      <div>
-                        <span className="text-[8px] text-emerald-600 font-extrabold uppercase tracking-widest block">Informações Técnicas</span>
-                        <h3 className="text-base font-black text-slate-800 uppercase">Ficha Técnica e Rastreabilidade</h3>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      
-                      {/* Nome do Produto (Readonly / Sincronizado) */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Nome do Produto</label>
-                        <input
-                          type="text"
-                          disabled
-                          value={products.find(p => p.id === selectedTraceProductId)?.name || ''}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-500 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Marca */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Marca Comercial</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Sabor do Campo, Fazenda Real..."
-                          value={traceFormMarca}
-                          onChange={(e) => setTraceFormMarca(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                        />
-                      </div>
-
-                      {/* Categoria */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Categoria de Segmento</label>
-                        <select
-                          value={traceFormCategoria}
-                          onChange={(e) => setTraceFormCategoria(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                        >
-                          {SEGM_OPTIONS.map((opt) => (
-                            <option key={opt} value={opt}>{opt}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {/* Código GS1 */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Código GS1 (GTIN/EAN-13)</label>
-                        <div className="relative">
-                          <Barcode size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                          <input
-                            type="text"
-                            placeholder="7890000000000"
-                            value={traceFormCodigoGS1}
-                            onChange={(e) => setTraceFormCodigoGS1(e.target.value)}
-                            className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Código Interno */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Código Interno (SKU)</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: TOM-ITA-01"
-                          value={traceFormCodigoInterno}
-                          onChange={(e) => setTraceFormCodigoInterno(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                        />
-                      </div>
-
-                      {/* Peso da Balança */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Peso Unitário / Fardo (kg)</label>
-                        <div className="relative">
-                          <Scale size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                          <input
-                            type="number"
-                            step="0.001"
-                            disabled
-                            value={0}
-                            className="w-full pl-9 pr-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-400 cursor-not-allowed focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Lote */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Lote do Fornecedor</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: L-TOM-07B"
-                          value={traceFormLote}
-                          onChange={(e) => setTraceFormLote(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                        />
-                      </div>
-
-                      {/* Validade */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Validade do Lote</label>
-                        <div className="relative">
-                          <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                          <input
-                            type="date"
-                            value={traceFormValidade}
-                            onChange={(e) => setTraceFormValidade(e.target.value)}
-                            className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Fornecedor */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Distribuidor / Fornecedor</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Distribuidora HortiFruti S/A"
-                          value={traceFormFornecedor}
-                          onChange={(e) => setTraceFormFornecedor(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                        />
-                      </div>
-
-                      {/* Origem */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Origem / Cidade Produtora</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Mogi das Cruzes - SP, CEAGESP..."
-                          value={traceFormOrigem}
-                          onChange={(e) => setTraceFormOrigem(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Foto Principal & Fotos Extras */}
-                    <div className="space-y-4 pt-2">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {/* Foto Principal */}
-                        <div className="space-y-2">
-                          <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider">Foto Principal do Produto</label>
-                          <div className="flex gap-3 items-center">
-                            {traceFormFotoPrincipal ? (
-                              <div className="relative shrink-0">
-                                <img
-                                  src={traceFormFotoPrincipal}
-                                  alt="Preview"
-                                  className="w-16 h-16 rounded-xl object-cover border border-slate-200"
-                                  referrerPolicy="no-referrer"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => setTraceFormFotoPrincipal('')}
-                                  className="absolute -top-1.5 -right-1.5 bg-slate-900 text-white p-0.5 rounded-full hover:bg-red-500 border-0"
-                                >
-                                  <X size={10} />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="w-16 h-16 rounded-xl bg-slate-50 border border-dashed border-slate-300 flex items-center justify-center text-slate-400 shrink-0">
-                                <Image size={18} />
-                              </div>
-                            )}
-
-                            {/* Envio / URL */}
-                            <div className="flex-1 space-y-2">
-                              <input
-                                type="text"
-                                placeholder="Coloque o link da foto do produto..."
-                                value={traceFormFotoPrincipal}
-                                onChange={(e) => setTraceFormFotoPrincipal(e.target.value)}
-                                className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[10px] font-bold text-slate-700 placeholder:text-slate-300 focus:outline-none"
-                              />
-                              <div className="flex gap-1.5">
-                                <label className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[8px] font-black uppercase tracking-wider px-2 py-1 rounded-md transition-all cursor-pointer inline-flex items-center gap-1">
-                                  <Upload size={9} /> Enviar Arquivo
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={(e) => {
-                                      if (e.target.files && e.target.files[0]) {
-                                        const r = new FileReader();
-                                        r.onload = (ev) => {
-                                          if (ev.target?.result) setTraceFormFotoPrincipal(ev.target.result as string);
-                                        };
-                                        r.readAsDataURL(e.target.files[0]);
-                                      }
-                                    }}
-                                    className="hidden"
-                                  />
-                                </label>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Situação do Lote */}
-                        <div className="space-y-2">
-                          <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider">Situação de Qualidade do Lote</label>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setTraceFormSituacao('Aprovado')}
-                              className={cn(
-                                "p-2 rounded-xl text-[10px] font-extrabold uppercase border text-center transition-all flex items-center justify-center gap-1",
-                                traceFormSituacao === 'Aprovado'
-                                  ? "bg-emerald-50 border-emerald-500 text-emerald-700"
-                                  : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
-                              )}
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Aprovado
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setTraceFormSituacao('Em Análise')}
-                              className={cn(
-                                "p-2 rounded-xl text-[10px] font-extrabold uppercase border text-center transition-all flex items-center justify-center gap-1",
-                                traceFormSituacao === 'Em Análise'
-                                  ? "bg-amber-50 border-amber-500 text-amber-700"
-                                  : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
-                              )}
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> Em Análise
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setTraceFormSituacao('Quarentena')}
-                              className={cn(
-                                "p-2 rounded-xl text-[10px] font-extrabold uppercase border text-center transition-all flex items-center justify-center gap-1",
-                                traceFormSituacao === 'Quarentena'
-                                  ? "bg-orange-50 border-orange-500 text-orange-700"
-                                  : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
-                              )}
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full bg-orange-500" /> Quarentena
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setTraceFormSituacao('Descartado')}
-                              className={cn(
-                                "p-2 rounded-xl text-[10px] font-extrabold uppercase border text-center transition-all flex items-center justify-center gap-1",
-                                traceFormSituacao === 'Descartado'
-                                  ? "bg-rose-50 border-rose-500 text-rose-700"
-                                  : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
-                              )}
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" /> Descartado
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Fotos Extras */}
-                      <div className="space-y-2">
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider">Fotos de Apoio Extras ({traceFormFotosExtras.length})</label>
-                        <div className="flex flex-wrap gap-2 items-center">
-                          {traceFormFotosExtras.map((f, i) => (
-                            <div key={i} className="relative">
-                              <img
-                                src={f}
-                                alt={`Extra ${i+1}`}
-                                className="w-12 h-12 rounded-lg object-cover border border-slate-200"
-                                referrerPolicy="no-referrer"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setTraceFormFotosExtras(traceFormFotosExtras.filter((_, idx) => idx !== i))}
-                                className="absolute -top-1.5 -right-1.5 bg-slate-900 text-white p-0.5 rounded-full hover:bg-red-500 border-0"
-                              >
-                                <X size={8} />
-                              </button>
-                            </div>
-                          ))}
-                          
-                          <label className="w-12 h-12 rounded-lg border border-dashed border-slate-300 hover:border-slate-400 bg-slate-50 hover:bg-slate-100 flex flex-col items-center justify-center text-slate-400 cursor-pointer transition-all">
-                            <Plus size={14} />
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => {
-                                if (e.target.files && e.target.files[0]) {
-                                  const r = new FileReader();
-                                  r.onload = (ev) => {
-                                    if (ev.target?.result) setTraceFormFotosExtras([...traceFormFotosExtras, ev.target.result as string]);
-                                  };
-                                  r.readAsDataURL(e.target.files[0]);
-                                }
-                              }}
-                              className="hidden"
-                            />
-                          </label>
-                        </div>
-                      </div>
-
-                      {/* Observações */}
-                      <div>
-                        <label className="text-[9px] text-slate-400 font-extrabold uppercase block tracking-wider mb-1.5">Observações Internas de Controle</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Digite aqui as notas de acondicionamento, restrições ou observações de quarentena do lote..."
-                          value={traceFormObservacoes}
-                          onChange={(e) => setTraceFormObservacoes(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-2xl p-3 text-xs font-semibold text-slate-700 placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Botão de Envio */}
-                    <div className="pt-4 flex justify-end gap-3 border-t border-slate-100">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const product = products.find(p => p.id === selectedTraceProductId);
-                          if (product) selectProductForTraceability(product.id);
-                        }}
-                        className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-[11px] uppercase tracking-wider rounded-2xl transition-all cursor-pointer border-0"
-                      >
-                        Reverter Modificações
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSaveTraceability(selectedTraceProductId)}
-                        className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] uppercase tracking-widest rounded-2xl transition-all shadow-md active:scale-95 cursor-pointer border-0 flex items-center gap-2"
-                      >
-                        <Check size={14} /> Salvar Ficha de Rastreabilidade
-                      </button>
-                    </div>
-                  </div>
+                <div className="rounded-xl bg-slate-100 border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
+                  <Lock size={12} className="shrink-0" />
+                  <p>Selecione 1 produto para liberar os campos de estoque.</p>
                 </div>
               )}
+
+              <input
+                type="number"
+                disabled={semProdutoAtivoArmazenagem}
+                value={quantidadeArmazenagem}
+                onChange={(e) => setQuantidadeArmazenagem(e.target.value)}
+                placeholder={semProdutoAtivoArmazenagem ? 'Bloqueado sem produto' : 'Quantidade armazenada'}
+                className={`w-full border rounded-xl p-3 text-sm ${
+                  semProdutoAtivoArmazenagem ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''
+                }`}
+              />
+
+              <label className="text-xs font-bold text-slate-600 block">
+                Validade do estoque
+              </label>
+
+              <input
+                type="date"
+                disabled={semProdutoAtivoArmazenagem}
+                value={dataValidadeArmazenagem}
+                onChange={(e) => setDataValidadeArmazenagem(e.target.value)}
+                className={`w-full border rounded-xl p-3 text-sm ${
+                  semProdutoAtivoArmazenagem ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''
+                }`}
+              />
+
+              <p className="text-xs font-bold text-slate-600">
+                Tipo de negociação
+              </p>
+
+              {['Atacado', 'Varejo'].map((tipo) => (
+                <label
+                  key={tipo}
+                  className={`flex items-center gap-2 text-sm ${
+                    semProdutoAtivoArmazenagem ? 'text-slate-400 cursor-not-allowed' : ''
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    disabled={semProdutoAtivoArmazenagem}
+                    checked={tipoVendaArmazenagem.includes(tipo)}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setTipoVendaArmazenagem([...tipoVendaArmazenagem, tipo]);
+                      } else {
+                        setTipoVendaArmazenagem(
+                          tipoVendaArmazenagem.filter((item) => item !== tipo)
+                        );
+                      }
+                    }}
+                  />
+                  {tipo}
+                </label>
+              ))}
             </div>
+
+            {/* PERDA DE ESTOQUE */}
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
+              <h3 className="font-black text-slate-800 text-lg">
+                📉 Perda de estoque
+              </h3>
+
+              <p className="text-xs text-slate-500">
+                Registre o produto perdido, a quantidade e o custo financeiro.
+              </p>
+
+              {produtoAtivoArmazenagem ? (
+                <ArmazenagemProdutoEtiqueta
+                  produto={produtoAtivoArmazenagem}
+                  metadata={productsSmartMetadata[produtoAtivoArmazenagem.id]}
+                  codigoFL={obterCodigoFLProduto(produtoAtivoArmazenagem)}
+                  formatUnitLabel={formatUnitLabel}
+                  formatCategoryDisplay={formatCategoryDisplay}
+                  nfEmitenteDoc={nfEmitenteDoc}
+                  nfEmitenteDocTipo={nfEmitenteDocTipo}
+                  nfEmitenteNome={nfEmitenteNome}
+                />
+              ) : (
+                <div className="rounded-xl bg-slate-100 border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
+                  <Lock size={12} className="shrink-0" />
+                  <p>Selecione 1 produto em Estoque armazenado para liberar os campos de perda.</p>
+                </div>
+              )}
+
+              <input
+                type="text"
+                readOnly
+                disabled
+                value={produtoPerda}
+                placeholder="Nome travado ao produto selecionado"
+                className="w-full border rounded-xl p-3 text-sm bg-slate-100 text-slate-600 font-semibold cursor-not-allowed"
+              />
+
+              <input
+                type="number"
+                disabled={semProdutoAtivoArmazenagem}
+                value={quantidadePerda}
+                onChange={(e) => {
+                  const valStr = e.target.value;
+                  setQuantidadePerda(valStr);
+                  const numQtd = Number(valStr);
+                  if (produtoAtivoArmazenagem && Number(produtoAtivoArmazenagem.costPrice || 0) > 0) {
+                    if (valStr.trim() === '' || numQtd <= 0) {
+                      setValorPerda('');
+                    } else {
+                      setValorPerda((Number(produtoAtivoArmazenagem.costPrice) * numQtd).toFixed(2));
+                    }
+                  }
+                }}
+                placeholder={semProdutoAtivoArmazenagem ? 'Bloqueado sem produto' : 'Quantidade perdida'}
+                className={`w-full border rounded-xl p-3 text-sm ${
+                  semProdutoAtivoArmazenagem ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''
+                }`}
+              />
+
+              <input
+                type="number"
+                step="0.01"
+                disabled={semProdutoAtivoArmazenagem}
+                value={valorPerda}
+                onChange={(e) => setValorPerda(e.target.value)}
+                placeholder={semProdutoAtivoArmazenagem ? 'Bloqueado sem produto' : 'Valor da perda em reais'}
+                className={`w-full border rounded-xl p-3 text-sm ${
+                  semProdutoAtivoArmazenagem ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''
+                }`}
+              />
+            </div>
+
+            {/* REFRIGERAÇÃO */}
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
+              <h3 className="font-black text-slate-800 text-lg">
+                ❄️ Refrigeração
+              </h3>
+
+              <p className="text-xs text-slate-500">
+                Controle dos produtos que precisam de temperatura específica.
+              </p>
+
+              {produtoAtivoArmazenagem ? (
+                <ArmazenagemProdutoEtiqueta
+                  produto={produtoAtivoArmazenagem}
+                  metadata={productsSmartMetadata[produtoAtivoArmazenagem.id]}
+                  codigoFL={obterCodigoFLProduto(produtoAtivoArmazenagem)}
+                  formatUnitLabel={formatUnitLabel}
+                  formatCategoryDisplay={formatCategoryDisplay}
+                  nfEmitenteDoc={nfEmitenteDoc}
+                  nfEmitenteDocTipo={nfEmitenteDocTipo}
+                  nfEmitenteNome={nfEmitenteNome}
+                />
+              ) : (
+                <div className="rounded-xl bg-slate-100 border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
+                  <Lock size={12} className="shrink-0" />
+                  <p>Selecione 1 produto em Estoque armazenado para liberar a refrigeração.</p>
+                </div>
+              )}
+
+              <input
+                type="text"
+                readOnly
+                disabled
+                value={produtoRefrigeracao}
+                placeholder="Nome travado ao produto selecionado"
+                className="w-full border rounded-xl p-3 text-sm bg-slate-100 text-slate-600 font-semibold cursor-not-allowed"
+              />
+
+              <input
+                type="number"
+                step="0.1"
+                disabled={semProdutoAtivoArmazenagem}
+                value={temperaturaRefrigeracao}
+                onChange={(e) => setTemperaturaRefrigeracao(e.target.value)}
+                placeholder={semProdutoAtivoArmazenagem ? 'Bloqueado sem produto' : 'Temperatura em graus Celsius (°C)'}
+                className={`w-full border rounded-xl p-3 text-sm ${
+                  semProdutoAtivoArmazenagem ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''
+                }`}
+              />
+            </div>
+
           </div>
+
+          {/* MANUFATURAMENTO */}
+          <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
+
+            <div>
+              <h3 className="font-black text-slate-800 text-xl">
+                🏭 Manufaturamento (1 produto por etiqueta/manufatura salva)
+              </h3>
+              <p className="text-sm text-slate-500">
+                Controle de produção travado para apenas 1 produto salvo por registro.
+              </p>
+            </div>
+
+            {produtoAtivoArmazenagem ? (
+              <ArmazenagemProdutoEtiqueta
+                produto={produtoAtivoArmazenagem}
+                metadata={productsSmartMetadata[produtoAtivoArmazenagem.id]}
+                codigoFL={obterCodigoFLProduto(produtoAtivoArmazenagem)}
+                formatUnitLabel={formatUnitLabel}
+                formatCategoryDisplay={formatCategoryDisplay}
+                nfEmitenteDoc={nfEmitenteDoc}
+                nfEmitenteDocTipo={nfEmitenteDocTipo}
+                nfEmitenteNome={nfEmitenteNome}
+              />
+            ) : (
+              <div className="rounded-xl bg-slate-100 border border-slate-200 px-3 py-2.5 text-xs font-bold text-slate-500 flex items-center gap-1.5">
+                <Lock size={14} className="shrink-0" />
+                <p>Campos bloqueados: selecione 1 produto salvo em Estoque armazenado.</p>
+              </div>
+            )}
+
+            <input
+              type="text"
+              readOnly
+              disabled
+              value={produtoFabricado}
+              placeholder="Nome travado ao produto selecionado"
+              className="w-full border rounded-xl p-3 text-sm bg-slate-100 text-slate-600 font-semibold cursor-not-allowed"
+            />
+
+            <input
+              type="number"
+              disabled={semProdutoAtivoArmazenagem}
+              value={quantidadeProduzida}
+              onChange={(e) => setQuantidadeProduzida(e.target.value)}
+              placeholder={semProdutoAtivoArmazenagem ? 'Bloqueado sem produto' : 'Quantidade produzida'}
+              className={`w-full border rounded-xl p-3 text-sm ${
+                semProdutoAtivoArmazenagem ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''
+              }`}
+            />
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-600 block">
+                Nota Fiscal FL (vinculada ou emitida)
+              </label>
+              <select
+                disabled={semProdutoAtivoArmazenagem}
+                value={notaFiscalProducao}
+                onChange={(e) => setNotaFiscalProducao(e.target.value)}
+                className={`w-full border rounded-xl p-2.5 text-xs font-bold ${
+                  semProdutoAtivoArmazenagem
+                    ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                    : 'bg-slate-50 border-slate-200 text-slate-800 cursor-pointer'
+                }`}
+              >
+                <option value="">
+                  {semProdutoAtivoArmazenagem
+                    ? '-- Bloqueado sem produto --'
+                    : '-- Selecionar Nota Fiscal FL --'}
+                </option>
+                {produtoAtivoArmazenagem && (
+                  <option value={obterCodigoFLProduto(produtoAtivoArmazenagem)}>
+                    Nota Fiscal FL do produto: {obterCodigoFLProduto(produtoAtivoArmazenagem)}
+                  </option>
+                )}
+                {notasFiscaisFLDisponiveis.map((nf) => (
+                  <option key={nf.id} value={nf.codigoFL}>
+                    Pedido #{nf.orderNum} · {nf.codigoFL} ({nf.customerName})
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                disabled={semProdutoAtivoArmazenagem}
+                value={notaFiscalProducao}
+                onChange={(e) => setNotaFiscalProducao(e.target.value)}
+                placeholder={
+                  semProdutoAtivoArmazenagem
+                    ? 'Bloqueado sem produto'
+                    : 'Número da Nota Fiscal FL de produção'
+                }
+                className={`w-full border rounded-xl p-3 text-sm font-mono ${
+                  semProdutoAtivoArmazenagem ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''
+                }`}
+              />
+            </div>
+
+            <div className="border rounded-2xl p-4 space-y-3">
+              <h4 className="font-bold text-slate-700">
+                Produtos com atenção
+              </h4>
+
+              <label className={`flex items-center gap-2 text-sm ${semProdutoAtivoArmazenagem ? 'text-slate-400 cursor-not-allowed' : ''}`}>
+                <input
+                  type="checkbox"
+                  disabled={semProdutoAtivoArmazenagem}
+                  checked={atencaoRefrigeracao}
+                  onChange={(e) => setAtencaoRefrigeracao(e.target.checked)}
+                />
+                Refrigeração
+              </label>
+
+              <label className={`flex items-center gap-2 text-sm ${semProdutoAtivoArmazenagem ? 'text-slate-400 cursor-not-allowed' : ''}`}>
+                <input
+                  type="checkbox"
+                  disabled={semProdutoAtivoArmazenagem}
+                  checked={atencaoEstoque}
+                  onChange={(e) => setAtencaoEstoque(e.target.checked)}
+                />
+                Estoque
+              </label>
+
+              <label className={`flex items-center gap-2 text-sm ${semProdutoAtivoArmazenagem ? 'text-slate-400 cursor-not-allowed' : ''}`}>
+                <input
+                  type="checkbox"
+                  disabled={semProdutoAtivoArmazenagem}
+                  checked={atencaoValidade}
+                  onChange={(e) => setAtencaoValidade(e.target.checked)}
+                />
+                Validade
+              </label>
+            </div>
+
+          </div>
+
+          {/* ETIQUETA CONSOLIDADA DA PÁGINA DE ARMAZENAGEM */}
+          <ArmazenagemEtiquetaFinal
+            products={products}
+            productsSmartMetadata={productsSmartMetadata}
+            selectedProductId={produtoAtivoArmazenagemId}
+            onConcluirCicloProduto={limparCicloProdutoArmazenagem}
+            editandoEtiquetaId={editandoEtiquetaId}
+            onEditarEtiqueta={carregarEtiquetaParaEdicao}
+            onCancelarEdicaoEtiqueta={() => setEditandoEtiquetaId('')}
+            obterCodigoFLProduto={(p) => obterCodigoFLProduto(p)}
+            formatUnitLabel={formatUnitLabel}
+            formatCategoryDisplay={formatCategoryDisplay}
+            nfEmitenteDoc={nfEmitenteDoc}
+            nfEmitenteDocTipo={nfEmitenteDocTipo}
+            nfEmitenteNome={nfEmitenteNome}
+            quantidadeArmazenagem={quantidadeArmazenagem}
+            dataValidadeArmazenagem={dataValidadeArmazenagem}
+            tipoVendaArmazenagem={tipoVendaArmazenagem}
+            produtoPerda={produtoPerda}
+            quantidadePerda={quantidadePerda}
+            valorPerda={valorPerda}
+            produtoRefrigeracao={produtoRefrigeracao}
+            temperaturaRefrigeracao={temperaturaRefrigeracao}
+            produtoFabricado={produtoFabricado}
+            quantidadeProduzida={quantidadeProduzida}
+            notaFiscalProducao={notaFiscalProducao}
+            notaFiscalFL={
+              notaFiscalProducao ||
+              (produtoAtivoArmazenagem ? obterNotaFiscalFLParaProduto(produtoAtivoArmazenagem) : '')
+            }
+            atencaoRefrigeracao={atencaoRefrigeracao}
+            atencaoEstoque={atencaoEstoque}
+            atencaoValidade={atencaoValidade}
+          />
         </div>
 
       ) : activeTab === 'visualizar_cupom' ? (
@@ -9442,11 +9493,14 @@ Unidade: ${newItem.unit}`
                         </p>
                         
                         <div className="pl-2 space-y-0.5 text-[8px] font-bold text-slate-500 uppercase leading-relaxed">
-                          <p>QUANTIDADE: <strong className="text-slate-950 font-black">{item.quantity}</strong></p>
+                          <p>{obterLabelQuantidade(item.quantity || 0, true)}: <strong className="text-slate-950 font-black">{item.quantity}</strong></p>
                           {(() => {
-                            const displayPesoMedida = item.comercializacao || formatarMercadoria(item.weightPerUnit || 0, item.unit || 'unit');
+                            const wQty = item.weightPerUnit || 0;
+                            const displayPesoMedida = item.comercializacao || formatarMercadoria(wQty, item.unit || 'unit');
+                            const parsedNum = parseFloat(String(displayPesoMedida || wQty).replace(',', '.'));
+                            const labelNum = Number.isFinite(parsedNum) ? parsedNum : wQty;
                             return displayPesoMedida ? (
-                              <p>PESO/MEDIDA: <strong className="text-slate-950 font-black">{displayPesoMedida.toUpperCase()}</strong></p>
+                              <p>{obterLabelMercadoriaVenda(labelNum, true)}: <strong className="text-slate-950 font-black">{displayPesoMedida.toUpperCase()}</strong></p>
                             ) : null;
                           })()}
                           {item.tamanho && (
@@ -10347,11 +10401,11 @@ Unidade: ${newItem.unit}`
                                   <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1">QUANTIDADE DO PRODUTO (DESEMBOLSO POR QUANTIDADE)</div>
                                   <div className="bg-white border border-slate-100 rounded-xl p-3 space-y-1.5 text-xs text-slate-600 font-medium">
                                     <div className="flex items-center gap-1.5">
-                                      <div>{p.quantity <= 1 ? "Quantidade:" : "Quantidades:"}</div>
+                                      <div>{obterLabelQuantidade(p.quantity)}:</div>
                                       <strong className="text-slate-800">{p.quantity}</strong>
                                     </div>
                                     <div className="flex items-center gap-1.5">
-                                      <div>Mercadoria de Venda:</div>
+                                      <div>{obterLabelMercadoriaVenda(p.salesMerchandiseQty || 0)}:</div>
                                       <strong className="text-slate-800">{p.salesMerchandiseQty || 0} {unitLabel}</strong>
                                     </div>
                                     <div className="border-t border-slate-100 pt-1.5 mt-1.5 text-xs font-bold text-slate-500">
@@ -10777,7 +10831,7 @@ Unidade: ${newItem.unit}`
                                                       <strong className="text-slate-800 font-extrabold font-sans text-[10px] block leading-tight">{category.toUpperCase()}</strong>
                                                     </div>
                                                     <div>
-                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">Quantidade</p>
+                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">{obterLabelQuantidade(item.quantity || 0)}</p>
                                                       <strong className="text-slate-800 font-mono text-[10px] block">{item.quantity}</strong>
                                                     </div>
                                                     <div>
@@ -10789,7 +10843,9 @@ Unidade: ${newItem.unit}`
                                                       <strong className="text-slate-800 font-sans text-[10px] block leading-tight">{size.toUpperCase()}</strong>
                                                     </div>
                                                     <div>
-                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">Peso ou Medida</p>
+                                                      <p className="text-[7.5px] text-slate-400 font-bold mb-0.5">
+                                                        {obterLabelMercadoriaVenda(parseFloat(String(displayPesoMedida || item.weightPerUnit || dbProduct?.weightPerUnit || 0).replace(',', '.')) || 0)}
+                                                      </p>
                                                       <strong className="text-slate-800 font-sans text-[10px] block leading-tight">{displayPesoMedida ? displayPesoMedida.toUpperCase() : "NÃO INFORMADO"}</strong>
                                                     </div>
                                                     <div className="sm:col-[1/3] border-t border-dashed border-slate-200 pt-2.5 mt-0.5">
@@ -11045,11 +11101,14 @@ Unidade: ${newItem.unit}`
                                                   </p>
                                                   
                                                   <div className="pl-2 space-y-0.5 text-[7.5px] font-bold text-slate-500 uppercase leading-relaxed">
-                                                    <p>QUANTIDADE: <strong className="text-slate-950 font-black">{item.quantity}</strong></p>
+                                                    <p>{obterLabelQuantidade(item.quantity || 0, true)}: <strong className="text-slate-950 font-black">{item.quantity}</strong></p>
                                                     {(() => {
-                                                      const displayPesoMedida = item.comercializacao || formatarMercadoria(item.weightPerUnit || dbProduct?.weightPerUnit || 0, item.unit || dbProduct?.unit || 'unit');
+                                                      const wQty = item.weightPerUnit || dbProduct?.weightPerUnit || 0;
+                                                      const displayPesoMedida = item.comercializacao || formatarMercadoria(wQty, item.unit || dbProduct?.unit || 'unit');
+                                                      const parsedNum = parseFloat(String(displayPesoMedida || wQty).replace(',', '.'));
+                                                      const labelNum = Number.isFinite(parsedNum) ? parsedNum : wQty;
                                                       return displayPesoMedida ? (
-                                                        <p>PESO/MEDIDA: <strong className="text-slate-950 font-black">{displayPesoMedida.toUpperCase()}</strong></p>
+                                                        <p>{obterLabelMercadoriaVenda(labelNum, true)}: <strong className="text-slate-950 font-black">{displayPesoMedida.toUpperCase()}</strong></p>
                                                       ) : null;
                                                     })()}
                                                     {item.tamanho && (
@@ -11331,8 +11390,10 @@ Unidade: ${newItem.unit}`
                               <strong className="text-slate-800 font-bold">{p.quantity}</strong>
                             </div>
                             <div>
-                              <div className="text-slate-400 font-extrabold uppercase text-[8px] block">MERCADORIAS DE VENDAS:</div>
-                              <strong className="text-indigo-900 font-bold">{unitFormatted}</strong>
+                              <div className="text-slate-400 font-extrabold uppercase text-[8px] block">
+                                {obterLabelMercadoriaVenda(salesQty, true)}:
+                              </div>
+                              <strong className="text-indigo-900 font-bold">{salesQty} {unitFormatted}</strong>
                             </div>
                           </div>
 
@@ -11534,8 +11595,6 @@ Unidade: ${newItem.unit}`
                                 </div>
                                 {item.matchedProd && (() => {
                                   const cardQty = Number(item.matchedProd.quantity ?? 0);
-                                  const cardUnit = formatUnitLabel(cardQty, item.matchedProd.unit || 'unit');
-                                  const cardUnitFormatted = cardUnit.charAt(0).toUpperCase() + cardUnit.slice(1);
                                   const cardWeight = item.matchedProd.salesMerchandiseQty !== undefined && item.matchedProd.salesMerchandiseQty !== null && Number(item.matchedProd.salesMerchandiseQty) !== 0
                                     ? Number(item.matchedProd.salesMerchandiseQty)
                                     : (item.matchedProd.weightPerUnit !== undefined && item.matchedProd.weightPerUnit !== null && Number(item.matchedProd.weightPerUnit) !== 0
@@ -11543,11 +11602,9 @@ Unidade: ${newItem.unit}`
                                       : (item.matchedProd.peso !== undefined && item.matchedProd.peso !== null ? Number(item.matchedProd.peso) : 0));
                                   return (
                                     <div className="flex items-center gap-1.5 text-[8.5px] bg-white px-2.5 py-1 rounded-xl border border-slate-200 text-slate-700 flex-wrap shadow-2xs">
-                                      <div><strong className="text-slate-400 uppercase text-[8px]">{cardQty > 1 ? "Quantidades:" : "Quantidade:"}</strong> <strong className="font-mono text-slate-900 font-bold">{cardQty}</strong></div>
+                                      <div><strong className="text-slate-400 uppercase text-[8px]">{obterLabelQuantidade(cardQty)}:</strong> <strong className="font-mono text-slate-900 font-bold">{cardQty}</strong></div>
                                       <div className="text-slate-300 font-bold">/</div>
-                                      <div><strong className="text-slate-400 uppercase text-[8px]">{cardQty > 1 ? "Mercadorias de Vendas:" : "Mercadoria de Venda:"}</strong> <strong className="text-indigo-950 font-bold">{cardUnitFormatted}</strong></div>
-                                      <div className="text-slate-300 font-bold">/</div>
-                                      <div><strong className="text-slate-400 uppercase text-[8px]">{cardWeight > 1 ? "Pesos-Medidas:" : "Peso-Medida:"}</strong> <strong className="font-mono text-emerald-700 font-bold">{cardWeight}</strong></div>
+                                      <div><strong className="text-slate-400 uppercase text-[8px]">{obterLabelMercadoriaVenda(cardWeight)}:</strong> <strong className="text-indigo-950 font-bold">{formatarMercadoria(cardWeight, item.matchedProd.unit || 'unit')}</strong></div>
                                     </div>
                                   );
                                 })()}
@@ -11618,7 +11675,7 @@ Unidade: ${newItem.unit}`
           className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-emerald-700 border border-emerald-600 shadow-2xl px-6 py-4 rounded-2xl flex items-center gap-3 text-white font-extrabold text-xs uppercase tracking-wider"
         >
           <CheckCircle size={18} className="text-emerald-200" />
-          <span>Venda salva com sucesso!</span>
+          <p>Venda salva com sucesso!</p>
         </motion.div>
       )}
     </AnimatePresence>
@@ -11632,7 +11689,7 @@ Unidade: ${newItem.unit}`
           className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border border-slate-800 shadow-2xl px-6 py-4 rounded-2xl flex items-center gap-3 text-white font-extrabold text-xs uppercase tracking-wider"
         >
           <CheckCircle size={18} className="text-emerald-400" />
-          <span>Recibo copiado para área de transferência!</span>
+          <p>Recibo copiado para área de transferência!</p>
         </motion.div>
       )}
     </AnimatePresence>
@@ -11720,77 +11777,60 @@ Unidade: ${newItem.unit}`
 
                   // Quantidade salva no produto
                   const qty = Number(prod.quantity ?? 0);
-                  const isQtyPlural = qty > 1;
-                  const qtyLabel = isQtyPlural ? "QUANTIDADES:" : "QUANTIDADE:";
+                  const qtyLabel = `${obterLabelQuantidade(qty, true)}:`;
 
-                  // Mercadorias de Vendas com singular/plural baseado na quantidade salva
-                  const rawUnitLabel = formatUnitLabel(qty, prod.unit || "unit");
-                  const unitFormatted = rawUnitLabel.charAt(0).toUpperCase() + rawUnitLabel.slice(1);
-                  const isMercadoriaPlural = qty > 1;
-                  const mercadoriasLabel = isMercadoriaPlural ? "MERCADORIAS DE VENDAS:" : "MERCADORIA DE VENDA:";
-
-                  // Peso/Medida exatamente como está salvo no produto cadastrado
+                  // Mercadoria de venda com numeração primeiro depois unidade completa
                   const weightVal = prod.salesMerchandiseQty !== undefined && prod.salesMerchandiseQty !== null && Number(prod.salesMerchandiseQty) !== 0
                     ? Number(prod.salesMerchandiseQty)
                     : (prod.weightPerUnit !== undefined && prod.weightPerUnit !== null && Number(prod.weightPerUnit) !== 0
                       ? Number(prod.weightPerUnit)
                       : (prod.peso !== undefined && prod.peso !== null ? Number(prod.peso) : 0));
 
-                  const isWeightPlural = weightVal > 1;
-                  const pesoMedidaLabel = isWeightPlural ? "PESOS-MEDIDAS:" : "PESO-MEDIDA:";
+                  const mercadoriasLabel = `${obterLabelMercadoriaVenda(weightVal, true)}:`;
+                  const mercadoriaFormatada = formatarMercadoria(weightVal, prod.unit || "unit");
 
                   return (
-                    <div className="space-y-2.5">
-                      {/* Grid de Valores e Quantidades */}
-                      <div className="grid grid-cols-2 gap-2 text-[10px]">
-                        <div>
-                          <div className="text-slate-400 text-[8px] font-bold block">VALOR DO PRODUTO:</div>
-                          <strong className="text-emerald-700 font-mono text-xs">
-                            R$ {Number(prod.salePrice || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                          </strong>
-                        </div>
-                        <div>
-                          <div className="text-slate-400 text-[8px] font-bold block">{qtyLabel}</div>
-                          <strong className="text-slate-800 text-xs font-bold font-mono">
-                            {qty}
-                          </strong>
-                        </div>
+                    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5 text-[10px]">
+                      <div>
+                        <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 text-[9px] font-bold">Valor do produto: </label>
+                        <strong className="text-emerald-700 font-mono text-xs">
+                          R$ {Number(prod.salePrice || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                        </strong>
                       </div>
-
-                      {/* Bloco de Mercadorias de Vendas e Peso-Medida */}
-                      <div className="grid grid-cols-2 gap-2 text-[10px] pt-2 border-t border-slate-200 bg-white p-2.5 rounded-xl border border-slate-100">
-                        <div>
-                          <div className="text-slate-400 text-[8px] font-bold block">{mercadoriasLabel}</div>
-                          <strong className="text-indigo-950 font-bold block">
-                            {unitFormatted}
-                          </strong>
-                        </div>
-                        <div>
-                          <div className="text-slate-400 text-[8px] font-bold block">{pesoMedidaLabel}</div>
-                          <strong className="text-slate-800 font-bold block font-mono">
-                            {weightVal}
-                          </strong>
-                        </div>
+                      <div>
+                        <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 text-[9px] font-bold">{qtyLabel} </label>
+                        <strong className="text-slate-800 text-xs font-bold font-mono">
+                          {qty}
+                        </strong>
+                      </div>
+                      <div>
+                        <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 text-[9px] font-bold">{mercadoriasLabel} </label>
+                        <strong className="text-indigo-950 font-bold">
+                          {mercadoriaFormatada}
+                        </strong>
                       </div>
                     </div>
                   );
                 })()}
 
-                {activeEtiquetaDrawerProduct.segmento && (
-                  <div className="pt-1.5 border-t border-slate-200">
-                    <div className="text-slate-400 text-[8px] font-bold block">MENU COMERCIALIZAÇÃO CATEGORIA:</div>
-                    <strong className="text-indigo-950 font-bold text-[10px]">
-                      {formatCategoryDisplay(activeEtiquetaDrawerProduct.segmento)}
-                    </strong>
-                  </div>
-                )}
-
-                {activeEtiquetaDrawerProduct.tamanho && (
-                  <div>
-                    <div className="text-slate-400 text-[8px] font-bold block">TAMANHO:</div>
-                    <strong className="text-slate-700 font-bold text-[10px]">
-                      {activeEtiquetaDrawerProduct.tamanho}
-                    </strong>
+                {(activeEtiquetaDrawerProduct.segmento || activeEtiquetaDrawerProduct.tamanho) && (
+                  <div className="pt-1.5 border-t border-slate-200 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[10px]">
+                    {activeEtiquetaDrawerProduct.segmento && (
+                      <div>
+                        <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 text-[9px] font-bold">Categoria: </label>
+                        <strong className="text-indigo-950 font-bold">
+                          {formatCategoryDisplay(activeEtiquetaDrawerProduct.segmento)}
+                        </strong>
+                      </div>
+                    )}
+                    {activeEtiquetaDrawerProduct.tamanho && (
+                      <div>
+                        <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-400 text-[9px] font-bold">Tamanho: </label>
+                        <strong className="text-slate-700 font-bold">
+                          {activeEtiquetaDrawerProduct.tamanho}
+                        </strong>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -11804,60 +11844,93 @@ Unidade: ${newItem.unit}`
                 const etiquetaManual = meta.etiquetaManual;
                 const leitorEtiqueta = meta.leitorEtiqueta;
                 const fornecedor = meta.empresaFornecedora || meta.marca;
-                const armazenamento = meta.temperaturaArmazenamento || meta.condicaoArmazenamento;
+                const armazenamento = meta.condicaoArmazenamento;
+                const dadosArmDrawer = obterDadosArmazenagemParaEtiqueta(activeEtiquetaDrawerProduct);
 
-                const hasAnyDetail = !!(lote || validade || codigoBarras || etiquetaManual || leitorEtiqueta || fornecedor || armazenamento || nfEmitenteDoc);
+                const hasAnyDetail = !!(
+                  lote ||
+                  validade ||
+                  codigoBarras ||
+                  etiquetaManual ||
+                  leitorEtiqueta ||
+                  fornecedor ||
+                  armazenamento ||
+                  dadosArmDrawer.refrigeracao ||
+                  dadosArmDrawer.tipoNegociacao ||
+                  dadosArmDrawer.quantidadeProduzida ||
+                  nfEmitenteDoc
+                );
 
                 return (
                   <div className="bg-blue-50 border border-blue-100 rounded-2xl p-3 space-y-2 text-[10px]">
                     <div className="text-[8px] font-black text-blue-700 uppercase tracking-wider block">Detalhes da Etiqueta & Rastreio</div>
                     {hasAnyDetail ? (
-                      <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
                         {nfEmitenteDoc && (
-                          <div className="flex justify-between items-center py-1 border-b border-blue-200">
-                            <div className="text-slate-500 font-bold">Documento ({nfEmitenteDocTipo || 'CNPJ'}):</div>
+                          <div>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Documento ({nfEmitenteDocTipo || 'CNPJ'}): </label>
                             <strong className="text-slate-800 font-mono">{nfEmitenteDoc}</strong>
                           </div>
                         )}
                         {etiquetaManual && (
-                          <div className="flex justify-between items-center py-1 border-b border-blue-200">
-                            <div className="text-slate-500 font-bold">Etiqueta Manual:</div>
+                          <div>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Etiqueta Manual: </label>
                             <strong className="text-slate-800 font-mono">{etiquetaManual}</strong>
                           </div>
                         )}
                         {lote && (
-                          <div className="flex justify-between items-center py-1 border-b border-blue-200">
-                            <div className="text-slate-500 font-bold">Categoria de Lote / Lote:</div>
+                          <div>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Lote: </label>
                             <strong className="text-slate-800 font-mono">{lote}</strong>
                           </div>
                         )}
                         {validade && (
-                          <div className="flex justify-between items-center py-1 border-b border-blue-200">
-                            <div className="text-slate-500 font-bold">Data de Validade:</div>
+                          <div>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Data de Validade: </label>
                             <strong className="font-mono text-slate-800">{validade}</strong>
                           </div>
                         )}
                         {codigoBarras && (
-                          <div className="flex justify-between items-center py-1 border-b border-blue-200">
-                            <div className="text-slate-500 font-bold">Código de Barras / GS1:</div>
+                          <div>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Código de Barras: </label>
                             <strong className="text-slate-800 font-mono">{codigoBarras}</strong>
                           </div>
                         )}
                         {leitorEtiqueta && (
-                          <div className="flex justify-between items-center py-1 border-b border-blue-200">
-                            <div className="text-slate-500 font-bold">Identificação do Lote:</div>
+                          <div>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Identificação do Lote: </label>
                             <strong className="text-slate-800 font-mono">{leitorEtiqueta}</strong>
                           </div>
                         )}
                         {fornecedor && (
-                          <div className="flex justify-between items-center py-1 border-b border-blue-200">
-                            <div className="text-slate-500 font-bold">Empresa / Fornecedora:</div>
+                          <div>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Empresa fornecedora: </label>
                             <strong className="text-slate-800 uppercase">{fornecedor}</strong>
                           </div>
                         )}
+                        {dadosArmDrawer.refrigeracao && (
+                          <div data-curso-termo={traduzirTermoCurso('value')}>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Refrigeração: </label>
+                            <strong className="text-sky-700 font-mono tabular-nums">{dadosArmDrawer.refrigeracao}</strong>
+                          </div>
+                        )}
+                        {dadosArmDrawer.tipoNegociacao && (
+                          <div data-curso-termo={traduzirTermoCurso('type')}>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Tipo de negociação: </label>
+                            <strong className="text-slate-800">{dadosArmDrawer.tipoNegociacao}</strong>
+                          </div>
+                        )}
+                        {dadosArmDrawer.quantidadeProduzida && (
+                          <div data-curso-termo={traduzirTermoCurso('length')}>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">
+                              {(parseFloat(String(dadosArmDrawer.quantidadeProduzida).replace(',', '.')) || 1) > 1 ? 'Quantidades produzidas: ' : 'Quantidade produzida: '}
+                            </label>
+                            <strong className="text-slate-800 font-mono tabular-nums">{dadosArmDrawer.quantidadeProduzida}</strong>
+                          </div>
+                        )}
                         {armazenamento && (
-                          <div className="flex justify-between items-center py-1">
-                            <div className="text-slate-500 font-bold">Armazenamento:</div>
+                          <div>
+                            <label data-curso-termo={traduzirTermoCurso('label')} className="inline text-slate-500 font-bold">Armazenamento: </label>
                             <strong className="text-slate-800">{armazenamento}</strong>
                           </div>
                         )}

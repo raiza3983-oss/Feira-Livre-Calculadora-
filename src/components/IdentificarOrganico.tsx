@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { CURSO_DB, buscarTermoCurso } from '../cursoDatabase';
+
+const traduzirTermoCurso = (termo: string) => buscarTermoCurso(termo)?.significado || termo;
 
 type Menu = { id: number; title: string; options: string[] };
 type Selected = { menuId: number; menuTitle: string; option: string };
@@ -233,7 +236,11 @@ export default function IdentificarOrganico() {
   const count = Object.values(selected).filter(Boolean).length;
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-5 text-slate-800">
+    <main
+      className="min-h-screen bg-slate-50 px-4 py-5 text-slate-800"
+      data-curso-nome={CURSO_DB.nome}
+      data-curso-termo={traduzirTermoCurso('component')}
+    >
       <div className="mx-auto max-w-3xl space-y-5">
         <header className="rounded-3xl bg-emerald-800 p-6 text-white shadow">
           <div className="text-sm font-semibold text-emerald-100">FEIRA LIVRE CALCULADORA</div>

@@ -487,7 +487,7 @@ export default function VisionAIModal({
     addLog(`Evidências salvas para o produto ${currentProduct?.name}.`, 'success', 'save');
   };
 
-  const toggleCamera = async () => {
+  const toggleCamera = () => {
     if (cameraActive) {
       cameraRef.current?.stop();
       setCameraActive(false);
@@ -496,9 +496,6 @@ export default function VisionAIModal({
     } else {
       setCameraActive(true);
       addLog('Câmera ligada pelo operador.', 'info', 'ativo');
-      setTimeout(() => {
-        cameraRef.current?.start();
-      }, 150);
     }
   };
 
@@ -566,13 +563,13 @@ export default function VisionAIModal({
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                <span data-curso-termo={traduzirTermoCurso('title')} className="font-semibold text-slate-300">
+                <p data-curso-termo={traduzirTermoCurso('title')} className="font-semibold text-slate-300">
                   Vision AI
-                </span>
-                <span aria-hidden="true">·</span>
-                <span data-curso-termo={traduzirTermoCurso('localStorage')}>
+                </p>
+                <p aria-hidden="true">·</p>
+                <p data-curso-termo={traduzirTermoCurso('localStorage')}>
                   Armazenagem: {storageFeedback}
-                </span>
+                </p>
               </div>
               <h2 className="text-base font-bold text-white tracking-tight truncate">
                 Painel Vision IA Câmera
@@ -593,13 +590,13 @@ export default function VisionAIModal({
               }`}
             >
               {cameraActive ? <Camera size={14} /> : <CameraOff size={14} />}
-              <span>
+              <p>
                 {cameraLigadaReal
                   ? 'Câmera Ligada'
                   : cameraActive
                   ? 'Câmera Ligada (Aguardando vídeo)'
                   : 'Câmera Desligada'}
-              </span>
+              </p>
             </div>
 
             {/* SELETOR DO PRODUTO EM CONFERÊNCIA */}
@@ -608,9 +605,9 @@ export default function VisionAIModal({
               className="flex items-center gap-3 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800"
             >
               <div className="text-left">
-                <span className="text-[10px] text-slate-400 font-semibold block">
+                <label className="text-[10px] text-slate-400 font-semibold block">
                   Produto ({traduzirTermoCurso('name')})
-                </span>
+                </label>
                 <select
                   value={selectedProductId || ''}
                   onChange={(e) => {
@@ -631,12 +628,12 @@ export default function VisionAIModal({
                 </select>
               </div>
               {selectedProductId && (
-                <span
+                <p
                   data-curso-termo={traduzirTermoCurso('id')}
                   className="bg-slate-800 text-slate-300 text-[10px] font-mono tabular-nums px-2 py-1 rounded"
                 >
                   ID-{selectedProductId.substring(0, 5).toUpperCase()}
-                </span>
+                </p>
               )}
             </div>
 
@@ -656,9 +653,9 @@ export default function VisionAIModal({
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
           {/* BARRA LATERAL DE MÓDULOS */}
           <aside className="w-full md:w-64 bg-slate-950/40 border-b md:border-b-0 md:border-r border-slate-800 flex flex-col md:h-full max-h-[260px] md:max-h-none overflow-y-auto shrink-0 p-3.5 space-y-1">
-            <span className="text-[11px] text-slate-400 font-semibold px-3 py-1 mb-1 block">
+            <p className="text-[11px] text-slate-400 font-semibold px-3 py-1 mb-1 block">
               Módulos do Painel ({traduzirTermoCurso('list')})
-            </span>
+            </p>
 
             {MODULOS_LATERAIS.map((tab) => {
               const Icon = tab.icon;
@@ -679,7 +676,7 @@ export default function VisionAIModal({
                   }`}
                 >
                   <Icon size={15} className={isActive ? 'text-white shrink-0' : 'text-slate-400 shrink-0'} />
-                  <span className="truncate">{tab.label}</span>
+                  <em className="not-italic truncate">{tab.label}</em>
                 </button>
               );
             })}
@@ -722,9 +719,9 @@ export default function VisionAIModal({
                     )}
 
                     <div className="absolute bottom-3 left-3 bg-slate-950/85 px-2.5 py-1 rounded-lg text-[11px] font-mono text-slate-100 border border-slate-700 z-10 flex items-center gap-2">
-                      <span>{cameraLigadaReal ? 'Câmera Ligada' : 'Câmera Ligada (Standby)'}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}</span>
+                      <p>{cameraLigadaReal ? 'Câmera Ligada' : 'Câmera Ligada (Standby)'}</p>
+                      <p aria-hidden="true">·</p>
+                      <p>{cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}</p>
                     </div>
                   </>
                 ) : (
@@ -757,7 +754,7 @@ export default function VisionAIModal({
                     }`}
                   >
                     {cameraActive ? <Square size={13} /> : <Play size={13} />}
-                    <span>{cameraActive ? 'Desligar Câmera' : 'Ligar Câmera'}</span>
+                    {cameraActive ? 'Desligar Câmera' : 'Ligar Câmera'}
                   </button>
 
                   {/* BUTTON DE CLICK SELECT DE PAINEL DE IA CÂMERA */}
@@ -769,7 +766,7 @@ export default function VisionAIModal({
                       className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs rounded-xl border border-slate-700 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <Camera size={13} className="text-emerald-400" />
-                      <span>Click Select: {activePresetInfo.label}</span>
+                      Click Select: {activePresetInfo.label}
                       <ChevronDown size={14} className="text-slate-400" />
                     </button>
 
@@ -821,10 +818,10 @@ export default function VisionAIModal({
                                     : 'bg-slate-950 text-slate-300 border-slate-800 hover:bg-slate-800'
                                 }`}
                               >
-                                <span>{preset.label}</span>
-                                <span className="text-[10px] text-slate-400 font-mono">
+                                <em className="not-italic">{preset.label}</em>
+                                <em className="not-italic text-[10px] text-slate-400 font-mono">
                                   {traduzirTermoCurso(preset.cursoTermo)}
-                                </span>
+                                </em>
                               </button>
                             ))}
                           </div>
@@ -842,29 +839,29 @@ export default function VisionAIModal({
                     className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold text-xs rounded-xl border-0 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <RefreshCw size={13} className={isScanning ? 'animate-spin' : ''} />
-                    <span>{isScanning ? 'Analisando...' : 'Análise por IA'}</span>
+                    {isScanning ? 'Analisando...' : 'Análise por IA'}
                   </button>
                 </div>
 
                 <div className="flex items-center gap-2 text-xs text-slate-300">
                   <Database size={13} className="text-emerald-400" />
-                  <span data-curso-termo={traduzirTermoCurso('localStorage')}>
+                  <p data-curso-termo={traduzirTermoCurso('localStorage')}>
                     {traduzirTermoCurso('localStorage')} ativo
-                  </span>
+                  </p>
                 </div>
               </div>
 
               {/* BARRA DE FUNÇÕES DE ARMAZENAMENTO DO CURSO */}
               <div className="bg-slate-950/60 px-4 py-2.5 rounded-2xl border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-2 text-slate-300 font-mono text-[11px]">
-                  <span className="text-emerald-400 font-bold">Armazenagem:</span>
-                  <span>getItem ({traduzirTermoCurso('getItem')})</span>
-                  <span aria-hidden="true">·</span>
-                  <span>setItem ({traduzirTermoCurso('setItem')})</span>
-                  <span aria-hidden="true">·</span>
-                  <span>removeItem ({traduzirTermoCurso('removeItem')})</span>
-                  <span aria-hidden="true">·</span>
-                  <span>JSON.parse / JSON.stringify</span>
+                  <p className="text-emerald-400 font-bold">Armazenagem:</p>
+                  <p>getItem ({traduzirTermoCurso('getItem')})</p>
+                  <p aria-hidden="true">·</p>
+                  <p>setItem ({traduzirTermoCurso('setItem')})</p>
+                  <p aria-hidden="true">·</p>
+                  <p>removeItem ({traduzirTermoCurso('removeItem')})</p>
+                  <p aria-hidden="true">·</p>
+                  <p>JSON.parse / JSON.stringify</p>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -875,7 +872,7 @@ export default function VisionAIModal({
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold border border-slate-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <BookmarkPlus size={12} />
-                    <span>Salvar Nota ({notasCursoCount})</span>
+                    Salvar Nota ({notasCursoCount})
                   </button>
                   <button
                     type="button"
@@ -884,7 +881,7 @@ export default function VisionAIModal({
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/50 text-slate-200 hover:text-rose-200 text-[11px] font-semibold border border-slate-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Trash2 size={12} />
-                    <span>Resetar Armazenagem</span>
+                    Resetar Armazenagem
                   </button>
                 </div>
               </div>
@@ -892,10 +889,10 @@ export default function VisionAIModal({
               {/* CONSOLE DE LOGS DO PAINEL */}
               <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden flex flex-col h-40">
                 <div className="bg-slate-950 px-4 py-2 border-b border-slate-800 flex items-center justify-between">
-                  <span className="text-[11px] font-mono font-semibold text-slate-400 flex items-center gap-2">
+                  <p className="text-[11px] font-mono font-semibold text-slate-400 flex items-center gap-2">
                     <Terminal size={12} className="text-emerald-400" />
                     Console de Logs ({traduzirTermoCurso('message')}) · {logs.length} registros
-                  </span>
+                  </p>
                   <button
                     type="button"
                     onClick={handleClearStorageLogs}
@@ -913,11 +910,11 @@ export default function VisionAIModal({
                   ) : (
                     logs.map((log) => (
                       <div key={log.id} className="flex gap-2 items-start leading-relaxed">
-                        <span className="text-slate-500 shrink-0">[{log.timestamp}]</span>
+                        <p className="text-slate-500 shrink-0">[{log.timestamp}]</p>
                         {log.cursoTag && (
-                          <span className="text-emerald-400 shrink-0">[{log.cursoTag}]</span>
+                          <p className="text-emerald-400 shrink-0">[{log.cursoTag}]</p>
                         )}
-                        <span
+                        <p
                           className={
                             log.type === 'success'
                               ? 'text-emerald-300 font-semibold'
@@ -927,7 +924,7 @@ export default function VisionAIModal({
                           }
                         >
                           {log.msg}
-                        </span>
+                        </p>
                       </div>
                     ))
                   )}
@@ -942,9 +939,9 @@ export default function VisionAIModal({
                 {activeTab === 'overview' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('component')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Painel Geral ({traduzirTermoCurso('status')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">Visão Multimodal</h3>
                       <p className="text-xs text-slate-300 leading-relaxed">
                         Painel conectado ao dicionário do curso com estado de câmera, Click Select e armazenamento local.
@@ -953,20 +950,20 @@ export default function VisionAIModal({
 
                     <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2.5 text-xs">
                       <div className="flex justify-between items-center">
-                        <span className="text-slate-400">Estado da Câmera:</span>
-                        <span className={cameraLigadaReal ? 'text-emerald-400 font-bold' : 'text-amber-300 font-bold'}>
+                        <label className="text-slate-400">Estado da Câmera:</label>
+                        <p className={cameraLigadaReal ? 'text-emerald-400 font-bold' : 'text-amber-300 font-bold'}>
                           {cameraLigadaReal ? 'Câmera Ligada' : cameraActive ? 'Ligada (Standby)' : 'Câmera Desligada'}
-                        </span>
+                        </p>
                       </div>
                       <div className="flex justify-between items-center">
-                        <span className="text-slate-400">Lente Selecionada:</span>
-                        <span className="text-slate-200 font-semibold">
+                        <label className="text-slate-400">Lente Selecionada:</label>
+                        <p className="text-slate-200 font-semibold">
                           {cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}
-                        </span>
+                        </p>
                       </div>
                       <div className="flex justify-between items-center">
-                        <span className="text-slate-400">Armazenagem ({traduzirTermoCurso('localStorage')}):</span>
-                        <span className="text-slate-200 font-mono text-[11px]">{storageFeedback}</span>
+                        <label className="text-slate-400">Armazenagem ({traduzirTermoCurso('localStorage')}):</label>
+                        <p className="text-slate-200 font-mono text-[11px]">{storageFeedback}</p>
                       </div>
                     </div>
 
@@ -986,9 +983,9 @@ export default function VisionAIModal({
                 {activeTab === 'barcode' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('id')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Rastreador GS1 ({traduzirTermoCurso('id')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">Código de Barras</h3>
                       <p className="text-xs text-slate-300">
                         Leitura e vinculação de códigos EAN-13, EAN-8, UPC e GTIN.
@@ -1014,16 +1011,16 @@ export default function VisionAIModal({
                       {scannedCode && (
                         <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2 font-mono text-xs">
                           <div className="flex justify-between">
-                            <span className="text-slate-400">Formato:</span>
-                            <span className="text-slate-200 font-bold">{barcodeResult.format}</span>
+                            <label className="text-slate-400">Formato:</label>
+                            <p className="text-slate-200 font-bold">{barcodeResult.format}</p>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-400">Categoria ({traduzirTermoCurso('category')}):</span>
-                            <span className="text-slate-200 font-bold">{barcodeResult.category}</span>
+                            <label className="text-slate-400">Categoria ({traduzirTermoCurso('category')}):</label>
+                            <p className="text-slate-200 font-bold">{barcodeResult.category}</p>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-400">Produtor:</span>
-                            <span className="text-slate-200 font-bold">{barcodeResult.manufacturer}</span>
+                            <label className="text-slate-400">Produtor:</label>
+                            <p className="text-slate-200 font-bold">{barcodeResult.manufacturer}</p>
                           </div>
                         </div>
                       )}
@@ -1035,9 +1032,9 @@ export default function VisionAIModal({
                 {activeTab === 'qrcode' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('find')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Leitor de QR ({traduzirTermoCurso('find')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">QR Code / DataMatrix</h3>
                       <p className="text-xs text-slate-300">
                         Rastreabilidade de fardo e lotes agrícolas de produtores certificados.
@@ -1062,9 +1059,9 @@ export default function VisionAIModal({
                 {activeTab === 'detector' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('search')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Visão Computacional ({traduzirTermoCurso('search')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">Detector de Produtos</h3>
                       <p className="text-xs text-slate-300">
                         Usa a foto cadastrada na ficha técnica como referência para conferência visual.
@@ -1087,17 +1084,17 @@ export default function VisionAIModal({
                             </div>
                           )}
                           <div>
-                            <span className="text-[11px] text-slate-400 block">
+                            <p className="text-[11px] text-slate-400 block">
                               Referência ({traduzirTermoCurso('name')})
-                            </span>
-                            <span className="text-xs font-bold text-white">{currentProduct.name.toUpperCase()}</span>
+                            </p>
+                            <p className="text-xs font-bold text-white">{currentProduct.name.toUpperCase()}</p>
                           </div>
                         </div>
 
                         {cameraActive && (
                           <div className="bg-emerald-950/20 p-3 rounded-xl border border-emerald-900/40 flex items-center justify-between text-xs">
-                            <span className="font-semibold text-emerald-300">Correspondência IA:</span>
-                            <span className="font-mono tabular-nums font-bold text-emerald-400">97.4%</span>
+                            <label className="font-semibold text-emerald-300">Correspondência IA:</label>
+                            <p className="font-mono tabular-nums font-bold text-emerald-400">97.4%</p>
                           </div>
                         )}
                       </div>
@@ -1113,9 +1110,9 @@ export default function VisionAIModal({
                 {activeTab === 'counter' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('length')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Conferência Automatizada ({traduzirTermoCurso('length')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">Contador de Objetos</h3>
                       <p className="text-xs text-slate-300">
                         Contagem de volumes ou unidades por segmentação visual.
@@ -1123,9 +1120,9 @@ export default function VisionAIModal({
                     </div>
 
                     <div className="bg-slate-950 p-5 rounded-2xl border border-slate-800 text-center space-y-1">
-                      <span className="text-xs text-slate-400 font-semibold block">Quantidade constatada</span>
+                      <p className="text-xs text-slate-400 font-semibold block">Quantidade constatada</p>
                       <div className="text-3xl font-mono tabular-nums font-bold text-emerald-400">
-                        {counterCount} <span className="text-sm font-sans text-slate-300">volumes</span>
+                        {counterCount} <em className="not-italic text-sm font-sans text-slate-300">volumes</em>
                       </div>
                     </div>
 
@@ -1163,9 +1160,9 @@ export default function VisionAIModal({
                 {activeTab === 'ocr' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('input')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Processamento de Texto ({traduzirTermoCurso('input')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">OCR (Leitura de Rótulos)</h3>
                       <p className="text-xs text-slate-300">
                         Extrai lote, validade e peso diretamente de rótulos e etiquetas.
@@ -1188,16 +1185,16 @@ export default function VisionAIModal({
                       {ocrResult.lote && (
                         <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2 text-xs tabular-nums">
                           <div className="flex justify-between">
-                            <span className="text-slate-400">Lote:</span>
-                            <span className="text-emerald-400 font-bold">{ocrResult.lote}</span>
+                            <label className="text-slate-400">Lote:</label>
+                            <p className="text-emerald-400 font-bold">{ocrResult.lote}</p>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-400">Validade ({traduzirTermoCurso('date')}):</span>
-                            <span className="text-emerald-400 font-bold">{ocrResult.validade}</span>
+                            <label className="text-slate-400">Validade ({traduzirTermoCurso('date')}):</label>
+                            <p className="text-emerald-400 font-bold">{ocrResult.validade}</p>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-400">Peso ({traduzirTermoCurso('value')}):</span>
-                            <span className="text-emerald-400 font-bold">{ocrResult.peso?.toFixed(3)} kg</span>
+                            <label className="text-slate-400">Peso ({traduzirTermoCurso('value')}):</label>
+                            <p className="text-emerald-400 font-bold">{ocrResult.peso?.toFixed(3)} kg</p>
                           </div>
                         </div>
                       )}
@@ -1209,9 +1206,9 @@ export default function VisionAIModal({
                 {activeTab === 'scale' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('value')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Pesagem ({traduzirTermoCurso('value')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">Leitor de Balança</h3>
                       <p className="text-xs text-slate-300">
                         Conexão por Bluetooth, USB, Serial ou leitura via câmera OCR.
@@ -1219,9 +1216,9 @@ export default function VisionAIModal({
                     </div>
 
                     <div className="bg-slate-950 p-5 rounded-2xl border border-slate-800 text-center space-y-2">
-                      <span className="text-xs text-slate-400 font-semibold block">Leitura atual</span>
+                      <p className="text-xs text-slate-400 font-semibold block">Leitura atual</p>
                       <div className="text-3xl font-mono tabular-nums font-bold text-emerald-400">
-                        {scaleWeight.toFixed(3)} <span className="text-sm font-sans text-slate-300">kg</span>
+                        {scaleWeight.toFixed(3)} <em className="not-italic text-sm font-sans text-slate-300">kg</em>
                       </div>
                       <div className="text-xs font-semibold text-slate-300">
                         Situação:{' '}
@@ -1263,9 +1260,9 @@ export default function VisionAIModal({
                 {activeTab === 'evidence' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('save')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Auditoria ({traduzirTermoCurso('image')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">Evidências e Fotos</h3>
                       <p className="text-xs text-slate-300">
                         Salve fotos e observações na ficha do produto selecionado.
@@ -1405,9 +1402,9 @@ export default function VisionAIModal({
                 {activeTab === 'conference' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('update')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Inspeção de Lotes ({traduzirTermoCurso('update')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">Conferência de Entrada</h3>
                       <p className="text-xs text-slate-300">
                         Valide lote, validade e quantidade antes de aprovar a entrada no estoque.
@@ -1417,29 +1414,29 @@ export default function VisionAIModal({
                     {selectedProductId ? (
                       <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3 text-xs">
                         <div className="flex justify-between items-center">
-                          <span className="text-slate-400 font-semibold">Lote atual:</span>
-                          <span className="text-white font-bold font-mono">{activeMeta?.lote || 'Aguardando OCR'}</span>
+                          <label className="text-slate-400 font-semibold">Lote atual:</label>
+                          <p className="text-white font-bold font-mono">{activeMeta?.lote || 'Aguardando OCR'}</p>
                         </div>
 
                         <div className="flex justify-between items-center">
-                          <span className="text-slate-400 font-semibold">Validade:</span>
-                          <span className="text-white font-bold font-mono tabular-nums">
+                          <label className="text-slate-400 font-semibold">Validade:</label>
+                          <p className="text-white font-bold font-mono tabular-nums">
                             {activeMeta?.validade || 'Aguardando OCR'}
-                          </span>
+                          </p>
                         </div>
 
                         <div className="flex justify-between items-center">
-                          <span className="text-slate-400 font-semibold">Peso esperado:</span>
-                          <span className="text-white font-bold font-mono tabular-nums">
+                          <label className="text-slate-400 font-semibold">Peso esperado:</label>
+                          <p className="text-white font-bold font-mono tabular-nums">
                             {currentProduct?.weightPerUnit?.toFixed(3) || '0.000'} kg
-                          </span>
+                          </p>
                         </div>
 
                         <div className="flex justify-between items-center">
-                          <span className="text-slate-400 font-semibold">Situação ({traduzirTermoCurso('status')}):</span>
-                          <span className="text-emerald-400 font-bold">
+                          <label className="text-slate-400 font-semibold">Situação ({traduzirTermoCurso('status')}):</label>
+                          <p className="text-emerald-400 font-bold">
                             {confStatus === 'verified' ? 'Aprovado' : 'Pendente'}
-                          </span>
+                          </p>
                         </div>
 
                         <div className="pt-2 border-t border-slate-800 space-y-1">
@@ -1483,9 +1480,9 @@ export default function VisionAIModal({
                 {activeTab === 'inventory' && (
                   <div className="space-y-4" data-curso-termo={traduzirTermoCurso('list')}>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-emerald-400 font-semibold block">
+                      <p className="text-[11px] text-emerald-400 font-semibold block">
                         Controle Geral ({traduzirTermoCurso('list')})
-                      </span>
+                      </p>
                       <h3 className="text-base font-bold text-white">Inventário Rápido</h3>
                       <p className="text-xs text-slate-300">
                         Lista das mercadorias monitoradas no estoque e situação de conferência.
@@ -1503,10 +1500,10 @@ export default function VisionAIModal({
                           return (
                             <div key={p.id} className="p-3 flex justify-between items-center text-xs">
                               <div className="text-left min-w-0 pr-2">
-                                <span className="text-slate-200 font-bold block truncate">{p.name}</span>
-                                <span className="text-[11px] text-slate-400 font-mono">Lote: {m.lote || 'N/A'}</span>
+                                <p className="text-slate-200 font-bold block truncate">{p.name}</p>
+                                <p className="text-[11px] text-slate-400 font-mono">Lote: {m.lote || 'N/A'}</p>
                               </div>
-                              <span
+                              <p
                                 className={`px-2 py-0.5 rounded-lg text-[11px] font-bold shrink-0 ${
                                   m.situacao === 'Aprovado'
                                     ? 'bg-emerald-500/15 text-emerald-300'
@@ -1518,7 +1515,7 @@ export default function VisionAIModal({
                                 }`}
                               >
                                 {m.situacao || 'Pendente'}
-                              </span>
+                              </p>
                             </div>
                           );
                         })

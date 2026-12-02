@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { Waves, Layers3, Apple, Sprout } from 'lucide-react';
+import { CURSO_DB, buscarTermoCurso } from '../cursoDatabase';
 
 import IdentificarSolo from './IdentificarSolo';
 import { FruitPostharvestScreen } from './FruitPostharvestScreen';
 import IdentificarOrganico from './IdentificarOrganico';
 import { IdentificarMarinha } from './IdentificarMarinha';
+
+const traduzirTermoCurso = (termo: string) => buscarTermoCurso(termo)?.significado || termo;
 
 interface SpeciesIdentifierScreenProps {
   onSelectSpeciesForPricing?: (speciesName: string, avgPrice: number) => void;
@@ -14,7 +17,11 @@ export const SpeciesIdentifierScreen: React.FC<SpeciesIdentifierScreenProps> = (
   const [moduloAtivo, setModuloAtivo] = useState<'marinha' | 'solo' | 'frutas' | 'organico'>('marinha');
 
   return (
-    <div className="space-y-5 pb-12">
+    <div
+      className="space-y-5 pb-12"
+      data-curso-nome={CURSO_DB.nome}
+      data-curso-termo={traduzirTermoCurso('component')}
+    >
       {/* Cabeçalho Principal com Seletor de Módulos */}
       <div
         className={`rounded-3xl p-5 sm:p-6 shadow-xl border text-white transition-colors ${

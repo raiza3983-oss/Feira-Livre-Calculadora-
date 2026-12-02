@@ -56,6 +56,9 @@ import {
   obterIconeFrutaDataUrl,
   sincronizarFotosCatalogoOffline
 } from '../services/fruitBotanicalImages';
+import { CURSO_DB, buscarTermoCurso } from '../cursoDatabase';
+
+const traduzirTermoCurso = (termo: string) => buscarTermoCurso(termo)?.significado || termo;
 
 export type { Fruit, VarietyPostharvestSpec };
 export const FRUITS: Fruit[] = FRUITS_CATALOG;
@@ -776,7 +779,11 @@ export function FruitPostharvestScreen() {
   const totalFotosOfflineSalvas = Object.keys(fotosReaisMap).length;
 
   return (
-    <div className="bg-slate-50 p-3 sm:p-6 space-y-6 text-slate-800 rounded-3xl">
+    <div
+      className="bg-slate-50 p-3 sm:p-6 space-y-6 text-slate-800 rounded-3xl"
+      data-curso-nome={CURSO_DB.nome}
+      data-curso-termo={traduzirTermoCurso('component')}
+    >
       <input
         id="input-galeria-fruta"
         type="file"

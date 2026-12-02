@@ -1,4 +1,7 @@
 import React from "react";
+import { CURSO_DB, buscarTermoCurso } from "../../../cursoDatabase";
+
+const traduzirTermoCurso = (termo: string) => buscarTermoCurso(termo)?.significado || termo;
 
 export interface DetectionBox {
   id: string;
@@ -40,6 +43,8 @@ export default function CameraOverlay({
 
     <div
       className={`absolute inset-0 pointer-events-none ${className}`}
+      data-curso-nome={CURSO_DB.nome}
+      data-curso-termo={traduzirTermoCurso("component")}
     >
 
       {showCrosshair && (
@@ -55,9 +60,9 @@ export default function CameraOverlay({
       {showBarcodeArea && (
 
         <div className="absolute left-[15%] right-[15%] bottom-12 h-24 border-2 border-yellow-400 rounded-xl">
-          <span className="absolute -top-6 left-0 text-xs text-yellow-300">
+          <p className="absolute -top-6 left-0 text-xs text-yellow-300">
             Área de leitura GS1 / Código de Barras
-          </span>
+          </p>
         </div>
 
       )}
@@ -65,9 +70,9 @@ export default function CameraOverlay({
       {showMeasureArea && (
 
         <div className="absolute left-[20%] top-[20%] w-[60%] h-[60%] border-2 border-cyan-400 rounded-lg">
-          <span className="absolute -top-6 left-0 text-xs text-cyan-300">
+          <p className="absolute -top-6 left-0 text-xs text-cyan-300">
             Área de medição
-          </span>
+          </p>
         </div>
 
       )}

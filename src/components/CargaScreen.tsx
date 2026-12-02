@@ -8,6 +8,9 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import { CURSO_DB, buscarTermoCurso } from '../cursoDatabase';
+
+const traduzirTermoCurso = (termo: string) => buscarTermoCurso(termo)?.significado || termo;
 
 export interface CargaEntry {
   id: string;
@@ -93,6 +96,28 @@ interface CargaScreenProps {
   defaultVendedor?: string;
   defaultFornecedor?: string;
 }
+
+const formatarUnidadeCarga = (qtd: number, unidade: CargaEntry['unidade'] | string) => {
+  const plural = Number(qtd) > 1;
+  switch (unidade) {
+    case 'cx':
+    case 'box':
+      return plural ? 'caixas' : 'caixa';
+    case 'kg':
+      return plural ? 'quilos' : 'quilo';
+    case 'sc':
+    case 'bag':
+      return plural ? 'sacos' : 'saco';
+    case 'fd':
+      return plural ? 'fardos' : 'fardo';
+    case 'gram':
+      return plural ? 'gramas' : 'grama';
+    case 'un':
+    case 'unit':
+    default:
+      return plural ? 'unidades' : 'unidade';
+  }
+};
 
 export const CargaScreen: React.FC<CargaScreenProps> = ({
   products,
@@ -549,7 +574,12 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
   };
 
   return (
-    <div id="carga-module-screen" className="space-y-6 animate-fade-in pb-16 max-w-7xl mx-auto px-2 text-left">
+    <div
+      id="carga-module-screen"
+      data-curso-nome={CURSO_DB.nome}
+      data-curso-termo={traduzirTermoCurso('component')}
+      className="space-y-6 animate-fade-in pb-16 max-w-7xl mx-auto px-2 text-left"
+    >
       {/* CABEÇALHO DO MÓDULO CARGA */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-850 to-emerald-950 rounded-[32px] p-6 md:p-8 text-white shadow-xl border border-slate-700/60 relative overflow-hidden">
         <div className="absolute -right-6 -bottom-6 opacity-10 pointer-events-none">
@@ -638,7 +668,7 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
           {/* Filtro Área do Pedido */}
           <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
-            <span className="text-[9px] font-extrabold uppercase text-slate-400">Área:</span>
+            <label className="text-[9px] font-extrabold uppercase text-slate-400">Área:</label>
             <select
               value={filterAreaPedido}
               onChange={(e) => setFilterAreaPedido(e.target.value)}
@@ -656,7 +686,7 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
 
           {/* Filtro Liberação */}
           <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
-            <span className="text-[9px] font-extrabold uppercase text-slate-400">Carga:</span>
+            <label className="text-[9px] font-extrabold uppercase text-slate-400">Carga:</label>
             <select
               value={filterLiberacao}
               onChange={(e) => setFilterLiberacao(e.target.value)}
@@ -671,7 +701,7 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
 
           {/* Filtro Alocação Reserva */}
           <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
-            <span className="text-[9px] font-extrabold uppercase text-slate-400">Destino:</span>
+            <label className="text-[9px] font-extrabold uppercase text-slate-400">Destino:</label>
             <select
               value={filterReserva}
               onChange={(e) => setFilterReserva(e.target.value)}
@@ -699,9 +729,9 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
           </div>
 
           {searchTerm && (
-            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+            <p className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
               Filtro ativo por busca: "{searchTerm}"
-            </span>
+            </p>
           )}
         </div>
 
@@ -732,15 +762,15 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                   <div className="space-y-2 max-w-xl w-full">
                     {/* Linha de Vendedor & Fornecedora */}
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-extrabold text-[10px] border border-slate-200">
+                      <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-extrabold text-[10px] border border-slate-200">
                         <User size={11} className="text-slate-500" />
                         {carga.vendedor}
-                      </span>
-                      <span className="text-slate-300">&gt;</span>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-extrabold text-[10px] border border-slate-200 truncate max-w-xs">
+                      </div>
+                      <p className="text-slate-300">&gt;</p>
+                      <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-extrabold text-[10px] border border-slate-200 truncate max-w-xs">
                         <Building2 size={11} className="text-slate-500" />
                         {carga.empresaFornecedora}
-                      </span>
+                      </div>
                     </div>
 
                     {/* Linha do Produto */}
@@ -748,25 +778,25 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                       <h4 className="text-base font-extrabold text-slate-900 tracking-tight">
                         {carga.produto}
                       </h4>
-                      <span className="text-xs font-black text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-md">
-                        {carga.quantidadeRecebida} {carga.unidade.toUpperCase()}
-                      </span>
+                      <p className="text-xs font-black text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-md">
+                        {carga.quantidadeRecebida} {formatarUnidadeCarga(carga.quantidadeRecebida, carga.unidade)}
+                      </p>
                       {carga.tipoAlocacaoReserva === 'pronta_entrega' ? (
-                        <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                        <p className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
                           Pronta Entrega ({carga.quantidadeProntaEntrega})
-                        </span>
+                        </p>
                       ) : (
-                        <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                        <p className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
                           Estoque Reserva ({carga.quantidadeEstoqueReserva})
-                        </span>
+                        </p>
                       )}
                     </div>
 
                     {/* Linha Rastreio de Registro > Nota Fiscal */}
                     <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 font-mono">
                       <div className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-bold">
-                        <span className="text-[9px] text-slate-400 font-sans uppercase font-black">Rastreio:</span>
-                        <span>{carga.rastreioRegistro}</span>
+                        <label className="text-[9px] text-slate-400 font-sans uppercase font-black">Rastreio:</label>
+                        <p>{carga.rastreioRegistro}</p>
                         <button
                           title="Copiar Código de Rastreio"
                           onClick={() => {
@@ -781,24 +811,24 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
 
                       <div className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-bold">
                         <FileText size={11} className="text-slate-400" />
-                        <span className="text-[9px] text-slate-400 font-sans uppercase font-black">NF:</span>
-                        <span>{carga.notaFiscal}</span>
+                        <label className="text-[9px] text-slate-400 font-sans uppercase font-black">NF:</label>
+                        <p>{carga.notaFiscal}</p>
                       </div>
 
                       {carga.clienteNotaFiscal && (
                         <div className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200/70 px-2 py-0.5 rounded text-amber-900 font-bold">
                           <UserCheck size={11} className="text-amber-600" />
-                          <span className="text-[9px] text-amber-600 font-sans uppercase font-black">Cliente NF:</span>
-                          <span className="font-sans font-extrabold">{carga.clienteNotaFiscal}</span>
+                          <label className="text-[9px] text-amber-600 font-sans uppercase font-black">Cliente NF:</label>
+                          <p className="font-sans font-extrabold">{carga.clienteNotaFiscal}</p>
                           {carga.clienteDocumento && (
-                            <span className="text-[10px] text-amber-700/80 font-mono font-normal">({carga.clienteDocumento})</span>
+                            <p className="text-[10px] text-amber-700/80 font-mono font-normal">({carga.clienteDocumento})</p>
                           )}
                         </div>
                       )}
 
-                      <span className="text-[10px] text-slate-400 font-sans">
+                      <p className="text-[10px] text-slate-400 font-sans">
                         Chegada: {carga.dataHoraChegada}
-                      </span>
+                      </p>
                     </div>
 
                     {/* Aviso de Pedido Pré-estabelecido se houver */}
@@ -847,7 +877,7 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                         )}
                       >
                         <LibIcon size={12} />
-                        <span>{libBadge.label}</span>
+                        {libBadge.label}
                       </button>
                     </div>
 
@@ -961,9 +991,9 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                 <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full inline-block">
                     Ficha de Conferência & Liberação
-                  </span>
+                  </p>
                   <h3 className="text-xl font-black text-slate-900 mt-1">
                     {selectedCargaDetails.produto}
                   </h3>
@@ -982,34 +1012,38 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
               {/* Grid de Informações Detalhadas */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100 space-y-1">
-                  <span className="text-[9px] font-black uppercase text-slate-400">Vendedor Responsável</span>
+                  <label className="text-[9px] font-black uppercase text-slate-400 block">Vendedor Responsável</label>
                   <p className="font-bold text-slate-800">{selectedCargaDetails.vendedor}</p>
                 </div>
                 <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100 space-y-1">
-                  <span className="text-[9px] font-black uppercase text-slate-400">Empresa Fornecedora</span>
+                  <label className="text-[9px] font-black uppercase text-slate-400 block">Empresa Fornecedora</label>
                   <p className="font-bold text-slate-800">{selectedCargaDetails.empresaFornecedora}</p>
                 </div>
                 <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100 space-y-1">
-                  <span className="text-[9px] font-black uppercase text-slate-400">Chegada da Carga</span>
+                  <label className="text-[9px] font-black uppercase text-slate-400 block">Chegada da Carga</label>
                   <p className="font-bold text-slate-800">{selectedCargaDetails.dataHoraChegada}</p>
                 </div>
                 <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100 space-y-1">
-                  <span className="text-[9px] font-black uppercase text-slate-400">Quantidade Esperada vs Recebida</span>
+                  <label className="text-[9px] font-black uppercase text-slate-400 block">
+                    {selectedCargaDetails.quantidadeEsperada <= 1 && selectedCargaDetails.quantidadeRecebida <= 1
+                      ? 'Quantidade Esperada e Recebida'
+                      : 'Quantidades Esperadas e Recebidas'}
+                  </label>
                   <p className="font-bold text-slate-800">
-                    Esperado: {selectedCargaDetails.quantidadeEsperada} {selectedCargaDetails.unidade} | Recebido: {selectedCargaDetails.quantidadeRecebida} {selectedCargaDetails.unidade}
+                    Esperado: {selectedCargaDetails.quantidadeEsperada} {formatarUnidadeCarga(selectedCargaDetails.quantidadeEsperada, selectedCargaDetails.unidade)} | Recebido: {selectedCargaDetails.quantidadeRecebida} {formatarUnidadeCarga(selectedCargaDetails.quantidadeRecebida, selectedCargaDetails.unidade)}
                   </p>
                 </div>
                 {selectedCargaDetails.clienteNotaFiscal && (
                   <div className="bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200/80 space-y-1 sm:col-span-2">
-                    <span className="text-[9px] font-black uppercase text-amber-600 flex items-center gap-1">
+                    <label className="text-[9px] font-black uppercase text-amber-600 flex items-center gap-1">
                       <UserCheck size={12} /> Cliente da Nota Fiscal
-                    </span>
+                    </label>
                     <div className="flex flex-wrap items-center gap-3">
                       <p className="font-black text-amber-950 text-sm">{selectedCargaDetails.clienteNotaFiscal}</p>
                       {selectedCargaDetails.clienteDocumento && (
-                        <span className="bg-white/80 border border-amber-200 px-2 py-0.5 rounded text-amber-900 font-mono text-xs">
+                        <p className="bg-white/80 border border-amber-200 px-2 py-0.5 rounded text-amber-900 font-mono text-xs">
                           {selectedCargaDetails.clienteDocumento}
-                        </span>
+                        </p>
                       )}
                     </div>
                   </div>
@@ -1105,9 +1139,9 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                       Enviar Pro Estoque de Vendas
                     </button>
                   ) : (
-                    <span className="text-xs font-extrabold text-emerald-700 flex items-center gap-1.5">
+                    <p className="text-xs font-extrabold text-emerald-700 flex items-center gap-1.5">
                       <CheckCircle2 size={16} /> Já integrado ao estoque de vendas
-                    </span>
+                    </p>
                   )}
                 </div>
 
@@ -1185,9 +1219,9 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                       Nome da Mercadoria / Produto *
                     </label>
                     {availableProducts.length > 0 && (
-                      <span className="text-[9px] font-semibold text-emerald-600">
+                      <p className="text-[9px] font-semibold text-emerald-600">
                         {availableProducts.length} produto{availableProducts.length > 1 ? 's' : ''} salvo{availableProducts.length > 1 ? 's' : ''} disponível
-                      </span>
+                      </p>
                     )}
                   </div>
 
@@ -1202,18 +1236,21 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                     />
                     <datalist id="lista-produtos-salvos">
-                      {availableProducts.map(p => (
-                        <option key={p.id || p.name} value={p.name}>
-                          Qtd: {p.quantity} | Qtd Cadastrada: {p.salesMerchandiseQty || p.weightPerUnit || p.quantity}
-                        </option>
-                      ))}
+                      {availableProducts.map(p => {
+                        const mQtd = p.salesMerchandiseQty || p.weightPerUnit || p.quantity || 0;
+                        return (
+                          <option key={p.id || p.name} value={p.name}>
+                            {p.quantity <= 1 ? 'Quantidade' : 'Quantidades'}: {p.quantity} | {mQtd <= 1 ? 'Mercadoria de venda' : 'Mercadorias de vendas'}: {mQtd} {formatarUnidadeCarga(mQtd, p.unit)}
+                          </option>
+                        );
+                      })}
                     </datalist>
                   </div>
 
                   {/* Atalhos rápidos para selecionar produtos salvos */}
                   {availableProducts.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span className="text-[9px] text-slate-400 font-bold uppercase">Produtos Salvos:</span>
+                      <p className="text-[9px] text-slate-400 font-bold uppercase">Produtos Salvos:</p>
                       {availableProducts.slice(0, 5).map(p => (
                         <button
                           key={p.id || p.name}
@@ -1263,9 +1300,9 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                       <UserCheck size={13} className="text-amber-600" />
                       Cliente da Nota Fiscal (Destinatário)
                     </label>
-                    <span className="text-[9px] font-bold text-amber-600 bg-amber-100/60 px-2 py-0.5 rounded-md">
+                    <p className="text-[9px] font-bold text-amber-600 bg-amber-100/60 px-2 py-0.5 rounded-md">
                       Nota Fiscal / DANFE
-                    </span>
+                    </p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1299,7 +1336,7 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                   {/* Atalhos rápidos de clientes salvos */}
                   {availableCustomers.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <span className="text-[8px] text-amber-700/70 font-black uppercase">Clientes Recentes:</span>
+                      <p className="text-[8px] text-amber-700/70 font-black uppercase">Clientes Recentes:</p>
                       {availableCustomers.slice(0, 4).map(c => (
                         <button
                           key={c}
@@ -1323,21 +1360,25 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                 <div className="grid grid-cols-3 gap-3">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-black uppercase text-slate-500 block">Qtd Esperada</label>
-                      <span className="text-[8px] font-semibold text-slate-400">Pág. Produto</span>
+                      <label className="text-[10px] font-black uppercase text-slate-500 block">
+                        {Number(formQtdEsperada || 0) > 1 ? 'Quantidades Esperadas' : 'Quantidade Esperada'}
+                      </label>
+                      <p className="text-[8px] font-semibold text-slate-400">Página Produto</p>
                     </div>
                     <input
                       type="number"
                       value={formQtdEsperada}
                       onChange={(e) => setFormQtdEsperada(e.target.value ? Number(e.target.value) : '')}
-                      placeholder="Qtd salva do produto"
+                      placeholder="Quantidade salva do produto"
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                     />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-black uppercase text-slate-500 block">Qtd Recebida</label>
-                      <span className="text-[8px] font-semibold text-emerald-600">Qtd Cadastrada</span>
+                      <label className="text-[10px] font-black uppercase text-slate-500 block">
+                        {Number(formQtdRecebida || 0) > 1 ? 'Quantidades Recebidas' : 'Quantidade Recebida'}
+                      </label>
+                      <p className="text-[8px] font-semibold text-emerald-600">Mercadoria de venda</p>
                     </div>
                     <input
                       type="number"
@@ -1350,22 +1391,24 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                           setFormQtdReserva(Math.floor(val * 0.3));
                         }
                       }}
-                      placeholder="Qtd cadastrada"
+                      placeholder="Quantidade cadastrada"
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-black uppercase text-slate-500 block">Unidade</label>
+                    <label className="text-[10px] font-black uppercase text-slate-500 block">
+                      {Number(formQtdRecebida || 0) > 1 ? 'Mercadorias de vendas' : 'Mercadoria de venda'}
+                    </label>
                     <select
                       value={formUnidade}
                       onChange={(e) => setFormUnidade(e.target.value as any)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs font-semibold text-slate-800 focus:outline-none cursor-pointer"
                     >
-                      <option value="cx">Caixas (cx)</option>
-                      <option value="kg">Quilos (kg)</option>
-                      <option value="sc">Sacos (sc)</option>
-                      <option value="fd">Fardos (fd)</option>
-                      <option value="un">Unidades (un)</option>
+                      <option value="cx">Caixa / Caixas</option>
+                      <option value="kg">Quilo / Quilos</option>
+                      <option value="sc">Saco / Sacos</option>
+                      <option value="fd">Fardo / Fardos</option>
+                      <option value="un">Unidade / Unidades</option>
                     </select>
                   </div>
                 </div>
@@ -1445,7 +1488,9 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-black uppercase text-slate-500 block">Qtd Pronta Entrega</label>
+                    <label className="text-[10px] font-black uppercase text-slate-500 block">
+                      {Number(formQtdPronta || 0) > 1 ? 'Quantidades Pronta Entrega' : 'Quantidade Pronta Entrega'}
+                    </label>
                     <input
                       type="number"
                       value={formQtdPronta}
@@ -1454,7 +1499,9 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-black uppercase text-slate-500 block">Qtd Reserva</label>
+                    <label className="text-[10px] font-black uppercase text-slate-500 block">
+                      {Number(formQtdReserva || 0) > 1 ? 'Quantidades Reserva' : 'Quantidade Reserva'}
+                    </label>
                     <input
                       type="number"
                       value={formQtdReserva}
@@ -1541,7 +1588,7 @@ export const CargaScreen: React.FC<CargaScreenProps> = ({
             className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border border-slate-800 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-black uppercase tracking-wider"
           >
             <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-            <span>{toastMessage}</span>
+            <p>{toastMessage}</p>
           </motion.div>
         )}
       </AnimatePresence>
